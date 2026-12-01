@@ -11,3 +11,7 @@
 .rede-comercial small{display:block;color:#53604e}.rede-avatar,.rede-iniciais{display:inline-grid;place-content:center;width:2.1rem;height:2.1rem;flex-shrink:0;object-fit:cover;border-radius:50%;background:#e7ecda;color:#485238;font-weight:700}
 .rede-detalhe{padding:.5rem .2rem}.rede-detalhe a{display:inline-block;margin:.25rem}
 @media(max-width:600px){.rede-pessoa summary{flex-wrap:wrap}.rede-pessoa summary span:last-child{font-size:.8rem}.rede-filtros,.rede-form{grid-template-columns:1fr 1fr}}
+.rede-detalhe .rede-diario {display:inline-flex;gap:.45rem;align-items:center;min-height:36px;margin:.15rem .3rem .15rem 0;padding:.35rem .65rem;box-sizing:border-box;color:#30452f;background:#eff4e3;border:1px solid #c6d3b5;border-radius:8px;font-weight:650;text-decoration:none}
+.rede-diario:hover {background:#e0ebce}
+.rede-diario:focus-visible,.rede-pessoa>summary:focus-visible {outline:3px solid #728747;outline-offset:2px}
+@media(max-width:600px){.rede-detalhe .rede-diario{min-height:44px}}

@@ -211,6 +211,11 @@
   }
 
   // ---------- header ----------
+  const telaComMenuRecolhido=window.matchMedia?.('(max-width:760px)');
+  telaComMenuRecolhido?.addEventListener?.('change',({matches})=>{
+    const nav=document.querySelector('#topo .gestao-nav');
+    if(nav && location.hash.startsWith('#/comercial'))nav.open=!matches;
+  });
   function renderTopo() {
     const u = STORE.getUser();
     const cfg = STORE.getCfg() || {};
@@ -236,7 +241,7 @@
                  <button class="btn-mini" id="btn-sair">sair</button>` : ''}
         </div>
       </div>${window.DiamondNavegacao?.html({allowed:!!u && STORE.podeVerPainel(),isAdmin:STORE.isAdmin(),comercial:!!window.ComercialStore?.podeAcessar(),hash:location.hash||'#/home'})||''}`;
-    const nav = $('#topo .gestao-nav'); if(nav && window.matchMedia('(max-width:760px)').matches) nav.removeAttribute('open');
+    const nav = $('#topo .gestao-nav'); if(nav && telaComMenuRecolhido?.matches) nav.removeAttribute('open');
     const tl = $('#topo-logo'); if (tl && u && u.logoId) { STORE.obterFoto(u.logoId).then((f) => { const el = $('#topo-logo'); if (f && el) el.src = `data:${f.mime};base64,${f.base64}`; }); }
     const b = $('#btn-sair'); if (b) b.onclick = () => { STORE.logout(); location.hash = '#/login'; location.reload(); }; // reload zera PII em memória
     const tr = $('#topo-trocar'); if (tr) tr.onclick = (e) => { e.preventDefault(); _trocaPedida = true; STORE.setCorretorAtivo('', ''); _uniDraft = {}; sim = null; location.hash = '#/home'; render(); }; // zera rascunho/PII (o espelho de leads é limpo pelo setCorretorAtivo)

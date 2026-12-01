@@ -52,7 +52,7 @@ A medição pode ser repetida com o script `tests/medir-carregamento-comercial.m
 
 A versão de teste usa o catálogo de indicadores Domo do Gestão Léo. Uma atualização automática entre os sistemas exige uma fonte autorizada que entregue os agregados Domo. A Central fornece o resumo para cópia na conta autorizada. A conexão automática e a publicação em produção estão pendentes.
 
-Para uma publicação futura, o código inclui as migrações de Gestão Comercial e DOMO Experience, a atualização da função dmd-api e o site Diamond com cache v83. O banco e a função precisam estar disponíveis antes de servir a nova interface. Em uma instalação com banco vazio, o primeiro administrador depende dos secrets de servidor `DMD_BOOTSTRAP_ADMIN_LOGIN` e `DMD_BOOTSTRAP_ADMIN_HASH`. Bancos que já têm contas usam os cadastros existentes.
+Para uma publicação futura, o código inclui as migrações de Gestão Comercial e DOMO Experience, a atualização da função dmd-api e o site Diamond com cache v84. O banco e a função precisam estar disponíveis antes de servir a nova interface. Em uma instalação com banco vazio, o primeiro administrador depende dos secrets de servidor `DMD_BOOTSTRAP_ADMIN_LOGIN` e `DMD_BOOTSTRAP_ADMIN_HASH`. Bancos que já têm contas usam os cadastros existentes.
 
 ## Prompt consolidado
 

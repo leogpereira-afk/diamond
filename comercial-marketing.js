@@ -132,6 +132,7 @@
   function render(ctx) {
     const el=ctx.el, rs=ctx.registros||[], campanhas=rs.filter(r=>r.tipo==='campanha'), eventos=rs.filter(r=>r.tipo==='evento'), metricas=rs.filter(r=>r.tipo==='metrica'&&Object.hasOwn(fontes,r.fonte)&&(r.semPeriodo||(dia(r.inicio)&&dia(r.fim)&&r.inicio<=r.fim)));
     const store=w.ComercialStore;
+    const icone=ctx.icone||(()=> '');
     const salvarRegistro=r=>store.salvar({...rs.find(x=>x.id===r.id),...r});
     function formularioCampanha(c={}) {
       return '<form class="dmd-prog-form" data-camp="'+esc(c.id||'')+'">'+
@@ -139,16 +140,16 @@
       campo('Responsável',texto('responsavel',c.responsavel,true))+campo('Início',data('inicio',c.inicio))+campo('Fim',data('fim',c.fim))+
       campo('Investimento (R$)', '<input type="number" min="0" step=".01" name="investimento" value="'+esc(c.investimento)+'">')+
       campo('Evento relacionado','<select name="eventoId">'+opcao('','Sem evento',c.eventoId)+eventos.map(e=>opcao(e.id,e.titulo,c.eventoId)).join('')+'</select>')+
-      campo('Resultado',texto('resultado',c.resultado))+'<button type="submit">Salvar campanha</button></form>';
+      campo('Resultado',texto('resultado',c.resultado))+'<button type="submit">'+icone('check',16)+'Salvar campanha</button></form>';
     }
-    const lista = campanhas.map(c=>'<details class="dmd-prog-item"><summary>'+esc(c.titulo)+' · '+esc(c.canal||'')+'</summary>'+formularioCampanha(c)+
-      '<button type="button" data-resultados="'+esc(c.id)+'">Consultar resultados comerciais</button><div data-vinculos role="status"></div></details>').join('');
-    el.innerHTML='<section class="dmd-prog"><h2>Marketing</h2><details><summary>Nova campanha</summary>'+formularioCampanha()+'</details>'+lista+
+    const lista = campanhas.map(c=>'<details class="dmd-prog-item"><summary>'+icone('megaphone',17)+esc(c.titulo)+' · '+esc(c.canal||'')+'</summary>'+formularioCampanha(c)+
+      '<button type="button" data-resultados="'+esc(c.id)+'">'+icone('chart',16)+'Consultar resultados comerciais</button><div data-vinculos role="status"></div></details>').join('');
+    el.innerHTML='<section class="dmd-prog"><h2>Campanhas</h2><details class="dmd-prog-campanha"><summary>'+icone('megaphone',18)+'Nova campanha</summary>'+formularioCampanha()+'</details>'+lista+
       '<h3>Resultados por canal</h3><div class="dmd-prog-filtros">'+campo('Fonte','<select data-fonte>'+Object.entries(fontes).map(([k,v])=>opcao(k,v)).join('')+'</select>')+campo('Período','<select data-periodo></select>')+'</div><div data-leitura></div>'+
-      '<details><summary>Lançar indicadores</summary><form data-manual class="dmd-prog-form">'+campo('Escopo','<select name="escopo"><option>Diamond</option><option>Domo</option></select>')+campo('Início',data('inicio'))+campo('Fim',data('fim'))+campo('Moeda da fonte','<input name="moeda" placeholder="Ex.: BRL" maxlength="3" pattern="[A-Za-z]{3}">')+
-      '<fieldset><legend>Colar indicadores da tela ou planilha</legend><p>No Gestão Léo, abra Marketing → Domo → Visão geral → Preparar análise para Aurora e copie o resumo. A fonte selecionada acima define os indicadores do lançamento.</p>'+campo('Indicador e valor','<textarea data-cola rows="3" maxlength="16000" placeholder="Cliques&#9;1.234"></textarea>')+'<button type="button" data-preencher>Preencher para revisão</button><p data-cola-msg role="status"></p></fieldset>'+
-      '<div class="dmd-prog-form" data-campos></div><button type="submit">Salvar indicadores</button></form></details>'+
-      '<details><summary>Importar resultado do Gestão Léo</summary><p>Selecione o JSON do painel Domo com fontes e períodos. Os números gerais da marca ficam identificados como Domo.</p><input type="file" accept=".json,application/json" data-import><div data-previa></div></details><p data-erro role="status"></p></section>';
+      '<details class="dmd-prog-indicadores"><summary>'+icone('chart',18)+'Lançar indicadores</summary><form data-manual class="dmd-prog-form">'+campo('Escopo','<select name="escopo"><option>Diamond</option><option>Domo</option></select>')+campo('Início',data('inicio'))+campo('Fim',data('fim'))+campo('Moeda da fonte','<input name="moeda" placeholder="Ex.: BRL" maxlength="3" pattern="[A-Za-z]{3}">')+
+      '<fieldset><legend>Colar indicadores da tela ou planilha</legend><p>No Gestão Léo, abra Marketing → Domo → Visão geral → Preparar análise para Aurora e copie o resumo. A fonte selecionada acima define os indicadores do lançamento.</p>'+campo('Indicador e valor','<textarea data-cola rows="3" maxlength="16000" placeholder="Cliques&#9;1.234"></textarea>')+'<button type="button" data-preencher>'+icone('pencil',16)+'Preencher para revisão</button><p data-cola-msg role="status"></p></fieldset>'+
+      '<div class="dmd-prog-form" data-campos></div><button type="submit">'+icone('check',16)+'Salvar indicadores</button></form></details>'+
+      '<details class="dmd-prog-importar"><summary>'+icone('upload',18)+'Importar resultado do Gestão Léo</summary><p>Selecione o JSON do painel Domo com fontes e períodos. Os números gerais da marca ficam identificados como Domo.</p><input type="file" accept=".json,application/json" aria-label="Arquivo JSON do Gestão Léo" data-import><div data-previa></div></details><p data-erro role="status"></p></section>';
     const qs=s=>el.querySelector(s), msg=s=>{qs('[data-erro]').textContent=s;};
     let comercial;
     async function resultados(botao) {
@@ -229,7 +230,8 @@
         if(file.size>4000000)throw Error('Selecione um JSON de até 4 MB.');
         const previsao=projetar(JSON.parse(await file.text())), botao=document.createElement('button');
         const n=previsao.filter(p=>!p.semPeriodo).length;
-        botao.textContent=n?'Importar '+n+(n===1?' período':' períodos')+' Domo':'Importar situação das fontes';qs('[data-previa]').append(botao);
+        botao.innerHTML=icone('upload',16)+(n?'Importar '+n+(n===1?' período':' períodos')+' Domo':'Importar situação das fontes');
+        qs('[data-previa]').append(botao);
         let proximo=0, preservados=0;
         botao.onclick=async()=>{
           botao.disabled=true;

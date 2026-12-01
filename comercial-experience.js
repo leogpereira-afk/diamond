@@ -10,6 +10,7 @@
   const saldo=(c,id)=>c.lancamentos.filter(l=>l.participanteId===id).reduce((s,l)=>s+l.pontos,0);
   const estoque=(c,b)=>b.estoque-c.resgates.filter(r=>r.brindeId===b.id&&r.estado!=='Cancelado').length;
   const categorias=['Café','Jantar','Visita','Treinamento','Apresentação','Reunião','Outro'];
+  const simbolos={criar:'check',editar:'pencil',simular:'chart',ativar:'flag',vincular:'calendar',presenca:'users',resgatar:'gift',regra:'star',ajustar:'pencil',encerrar:'close',aprovar:'check',entregar:'gift',cancelar:'close'};
   const stat=(rotulo,valor)=>'<div><dt>'+esc(rotulo)+'</dt><dd>'+esc(valor)+'</dd></div>';
   const frm=(op,titulo,corpo,acao=titulo)=>'<details><summary>'+esc(titulo)+'</summary><form class="dmd-prog-form" data-op="'+op+'">'+corpo+'<button type="submit">'+esc(acao)+'</button></form></details>';
   function modeloPiloto(ctx) {
@@ -58,6 +59,7 @@
       brindes:[...form.querySelectorAll('[data-brinde]')].map(b=>({id:valor(b,'bid'),titulo:valor(b,'btitulo'),custo:Number(valor(b,'custo')),estoque:Number(valor(b,'estoque')),descricao:valor(b,'descricao'),retirada:valor(b,'retirada'),foto:valor(b,'foto')}))};
   }
   function detalhe(c,ctx){
+    const icone=ctx.icone||(()=> '');
     const eventos=(ctx.registros||[]).filter(r=>r.tipo==='evento'&&r.estado==='Realizado');
     const vincular=eventos.filter(e=>!e.cicloId&&e.realizadoEm>=c.inicio&&e.realizadoEm<=c.fim);
     const vinculados=eventos.filter(e=>e.cicloId===c.id);
@@ -88,14 +90,15 @@
         (['Solicitado','Aprovado'].includes(r.estado)?frm('cancelar','Cancelar resgate',h+field('Motivo',input('motivo','','text','required'))):'')+'</article>';
       }).join(''));
     }
-    corpo.push('<h3>Extrato por participante</h3>'+c.participantes.map(p=>'<details><summary>'+esc(p.nome)+' · '+saldo(c,p.id)+' pts</summary><ul>'+c.lancamentos.filter(l=>l.participanteId===p.id).slice().reverse().map(l=>'<li>'+dt(l.em)+' · '+esc(l.tipo)+' · '+esc(l.titulo||l.motivo||'')+' · '+esc(l.pontos)+' pts · '+esc(l.por)+'</li>').join('')+'</ul></details>').join(''));
-    corpo.push('<details><summary>Regras e histórico do ciclo</summary><ul>'+c.regras.map(r=>'<li>'+esc(r.categoria)+' · '+r.pontos+' pts · até '+r.limite+' vezes por pessoa · desde '+dt(r.vigencia)+'</li>').join('')+'</ul><ul>'+c.historico.slice().reverse().map(h=>'<li>'+dt(h.em)+' · '+esc(h.operacao)+' · '+esc(h.por)+' '+esc(h.motivo||'')+'</li>').join('')+'</ul></details>');
+    corpo.push('<h3>Extrato por participante</h3>'+c.participantes.map(p=>'<details><summary>'+icone('user',17)+esc(p.nome)+' · '+saldo(c,p.id)+' pts</summary><ul>'+c.lancamentos.filter(l=>l.participanteId===p.id).slice().reverse().map(l=>'<li>'+dt(l.em)+' · '+esc(l.tipo)+' · '+esc(l.titulo||l.motivo||'')+' · '+esc(l.pontos)+' pts · '+esc(l.por)+'</li>').join('')+'</ul></details>').join(''));
+    corpo.push('<details><summary>'+icone('book',17)+'Regras e histórico do ciclo</summary><ul>'+c.regras.map(r=>'<li>'+esc(r.categoria)+' · '+r.pontos+' pts · até '+r.limite+' vezes por pessoa · desde '+dt(r.vigencia)+'</li>').join('')+'</ul><ul>'+c.historico.slice().reverse().map(h=>'<li>'+dt(h.em)+' · '+esc(h.operacao)+' · '+esc(h.por)+' '+esc(h.motivo||'')+'</li>').join('')+'</ul></details>');
     return corpo.join('');
   }
   async function render(ctx){
     const el=ctx.el, marcador=document.createElement('section');
     marcador.className='dmd-prog';marcador.textContent='Carregando ciclos…';el.replaceChildren(marcador);
     let ciclos=[],selecionado='',novo=false;
+    const icone=ctx.icone||(()=> '');
     const api=(op,d)=>w.ComercialStore.experience(op,d);
     async function carregar(){
       try{
@@ -107,17 +110,34 @@
     function desenhar(){
       const c=ciclos.find(c=>c.id===selecionado), parceiros=(ctx.registros||[]).filter(r=>r.tipo==='parceiro').map(p=>({id:p.id,nome:p.titulo||p.nome}));
       const contatos=[...(ctx.corretores||[]),...parceiros].filter(p=>p.id&&p.nome);
-      marcador.innerHTML='<h2>DOMO Experience</h2><div class="dmd-prog-filtros">'+(ciclos.length?field('Ciclo',select('ciclo',ciclos.map(c=>[c.id,c.titulo+' · '+c.estado]),selecionado)):'')+'<button type="button" data-novo>'+(novo?'Voltar aos ciclos':'Criar ciclo piloto')+'</button></div>'+
+      marcador.innerHTML='<h2>Ciclos</h2><div class="dmd-prog-filtros">'+(ciclos.length?field('Ciclo',select('ciclo',ciclos.map(c=>[c.id,c.titulo+' · '+c.estado]),selecionado)):'')+'<button type="button" data-novo>'+icone(novo?'reply':'plus',16)+(novo?'Voltar aos ciclos':'Criar ciclo piloto')+'</button></div>'+
         (novo?montarEditor(modeloPiloto(ctx),contatos):c?detalhe(c,{...ctx,contatos}):'<p>Nenhum ciclo criado. Comece por um rascunho para simular as regras.</p>')+'<p data-msg role="status"></p>';
-      marcador.querySelector('[data-novo]').onclick=()=>{novo=!novo;desenhar();};
-      const sel=marcador.querySelector('select[name=ciclo]');if(sel)sel.onchange=()=>{selecionado=sel.value;novo=false;desenhar();};
+      marcador.querySelector('[data-novo]').onclick=()=>{
+        novo=!novo;
+        desenhar();
+        marcador.querySelector(novo?'[name=titulo]':'[data-novo]')?.focus();
+      };
+      const sel=marcador.querySelector('select[name=ciclo]');
+      if(sel)sel.onchange=()=>{selecionado=sel.value;novo=false;desenhar();marcador.querySelector('select[name=ciclo]')?.focus();};
       marcador.onclick=e=>{
         const b=e.target.closest('button');if(!b)return;
-        if(b.hasAttribute('data-remover'))b.closest('.dmd-prog-linha')?.remove();
-        if(b.dataset.mais){const tipo=b.dataset.mais;b.parentNode.querySelector(tipo==='regra'?'[data-regras]':'[data-brindes]').insertAdjacentHTML('beforeend',tipo==='regra'?linhaRegra():linhaBrinde());}
+        if(b.hasAttribute('data-remover')){
+          const adicionar=b.closest('fieldset')?.querySelector('[data-mais]');
+          b.closest('.dmd-prog-linha')?.remove();
+          adicionar?.focus();
+        }
+        if(b.dataset.mais){
+          const regra=b.dataset.mais==='regra';
+          const lista=b.parentNode.querySelector(regra?'[data-regras]':'[data-brindes]');
+          lista.insertAdjacentHTML('beforeend',regra?linhaRegra():linhaBrinde());
+          lista.lastElementChild.querySelector('select, input:not([type=hidden])')?.focus();
+        }
       };
       marcador.querySelectorAll('form').forEach(form=>{
         const op=form.dataset.op,operacaoId=uuid(),novoId=uuid();
+        const desenho=icone(simbolos[op]||'check',17);
+        form.closest('details')?.querySelector(':scope > summary')?.insertAdjacentHTML('afterbegin',desenho);
+        form.querySelector('[type=submit]')?.insertAdjacentHTML('afterbegin',desenho);
         form.onsubmit=async e=>{
           e.preventDefault();const btn=form.querySelector('button[type=submit]'),msg=form.querySelector('[data-form-msg]')||marcador.querySelector('[data-msg]');
           if(btn.disabled)return;btn.disabled=true;

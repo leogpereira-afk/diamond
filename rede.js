@@ -95,17 +95,40 @@
     }while(after);
     return registros;
   }
+  const vistas=new Map();
+  let contaDasVistas;
+  w.addEventListener('diamond:acesso-comercial',()=>{vistas.clear();contaDasVistas=undefined;});
+  function vistaDoRanking(sessao,rota){
+    const conta=JSON.stringify([sessao.usuario,sessao.senhaHash,sessao.papel,sessao.corretorAtivo?.nome,sessao.coordenadorComercial===true]);
+    if(conta!==contaDasVistas){vistas.clear();contaDasVistas=conta;}
+    const corretor=new URLSearchParams(rota.split('?')[1]||'').get('corretor');
+    const nova=()=>({rota,filtros:[],abertos:new Set(corretor?[corretor]:[]),focalizar:corretor||''});
+    if(!/^#\/admin\/corretores(?:\?|$)/.test(rota))return nova();
+    const anterior=vistas.get(history.state?.diamondRede);
+    if(anterior?.rota===rota)return anterior;
+    const chave=novaId(),vista=nova();
+    // O navegador guarda só a chave. Busca, filtros e identidade ficam nesta aba.
+    history.replaceState({...history.state,diamondRede:chave},'');
+    vistas.set(chave,vista);
+    return vista;
+  }
+  function linkDiario(id){
+    if(!acesso())return '';
+    const href='#/comercial?aba=diario&corretor='+encodeURIComponent(id);
+    const livro='<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 4h6a4 4 0 0 1 3 1.5A4 4 0 0 1 15 4h6v15h-6a4 4 0 0 0-3 1.5A4 4 0 0 0 9 19H3zM12 6v14"/></svg>';
+    return '<a class="rede-diario" href="'+E(href)+'">'+livro+'Diário do corretor</a> ';
+  }
   async function render(host){
     if(!host||!acesso())return;
     host.classList.add('rede-comercial');
     host.innerHTML='<p role="status">Carregando a rede comercial…</p>';
-    const sessao=STORE.getUser();
+    const sessao=STORE.getUser(),rota=location.hash;
     const [dir,links,propostasRemotas,unidadesRemotas,equipes]=await Promise.allSettled([
       w.ComercialStore.listar(), STORE.listEnvios(),
       carregarPaginas('listPropostas','propostas',{comoCorretor:sessao.corretorAtivo?.nome||''}),
       carregarPaginas('list','unidades'), STORE.api('getCfg')
     ]);
-    if(!host.isConnected || !acesso() || STORE.getUser()?.usuario!==sessao.usuario || STORE.getUser()?.senhaHash!==sessao.senhaHash)return;
+    if(!host.isConnected || location.hash!==rota || !acesso() || STORE.getUser()?.usuario!==sessao.usuario || STORE.getUser()?.senhaHash!==sessao.senhaHash)return;
     if(dir.status==='rejected'){
       host.innerHTML='<p role="alert">'+E(dir.reason?.message||'Não foi possível carregar a rede.')+'</p><button class="btn-mini">Tentar novamente</button>';
       host.querySelector('button').onclick=()=>render(host);return;
@@ -126,6 +149,8 @@
     const ag=D.agencias(reg,contas), roster=D.pessoas(reg,contas);
     host.innerHTML='<header class="rede-top"><div><h2>Rede comercial</h2><p>Corretores, imobiliárias e resultados por período.</p></div><div><button class="btn-mini" data-novo="imobiliaria">Cadastrar imobiliária</button> <button class="btn-lime" data-novo="corretor">Cadastrar corretor</button></div></header><div class="rede-editor"></div><div class="rede-filtros"><label>Buscar corretor<input type="search" placeholder="Nome ou imobiliária"></label><label>De<input type="date"></label><label>Até<input type="date"></label><label>Ordenar por<select><option value="propostas">Propostas enviadas</option><option value="registradas">Propostas registradas</option><option value="vendas">Vendas</option></select></label></div><div class="rede-ranking"></div><details><summary>Imobiliárias ('+ag.length+')</summary><div class="rede-agencias"></div></details>';
     const ed=host.querySelector('.rede-editor'), rank=host.querySelector('.rede-ranking'), filtros=[...host.querySelectorAll('.rede-filtros input,.rede-filtros select')];
+    const vista=vistaDoRanking(sessao,rota);
+    filtros.forEach((campo,i)=>{if(vista.filtros[i]!==undefined)campo.value=vista.filtros[i];});
     const areas=host.querySelector('.rede-agencias');
     areas.innerHTML=ag.map((a,i)=>'<div>'+avatar(a)+' <span><b>'+E(a.nome)+'</b><small>'+E([a.responsavel,a.endereco].filter(Boolean).join(' · '))+'</small></span><button class="btn-mini" data-empresa="'+i+'">Editar ficha</button></div>').join('')||'<p>Nenhuma imobiliária cadastrada.</p>';
     function desenhar(){
@@ -135,9 +160,40 @@
       const texto=val=>String(val||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
       const visiveis=linhas.map((l,i)=>({...l,pos:i+1})).filter(l=>texto(l.pessoa.nome+' '+(l.pessoa.empresa||'Avulso')).includes(texto(busca)));
       const links=(itens,rota)=>itens.map(x=>'<a href="#/'+rota+'/'+encodeURIComponent(x.id)+'">Unidade '+E(x.unidade)+(x.data?' · '+E(new Date(x.data).toLocaleDateString('pt-BR')):'')+'</a>').join(' ');
-      rank.innerHTML='<h3>Ranking de corretores</h3><p class="nota">Cada proposta conta uma vez, pela confirmação de envio ou pela primeira abertura do link. Vendas antigas sem data aparecem no período completo.</p>'+(aviso?'<p role="status">'+E(aviso)+' <button type="button" class="btn-mini" data-atualizar>Atualizar resultados</button></p>':'')+visiveis.map(({pessoa:p,propostas,registradas,vendas,pos})=>'<details class="rede-pessoa"><summary><span>'+((ordem==='vendas'?temUnidades:temPropostas)?pos+'º':'—')+'</span>'+avatar(p)+'<span><b>'+E(p.nome)+'</b><small>'+E(p.empresa||'Avulso')+'</small></span><span>'+(temPropostas?registradas.length:'—')+' registradas · '+(temPropostas?propostas.length:'—')+' enviadas · '+(temUnidades?vendas.length:'—')+' vendas</span></summary><div class="rede-detalhe"><button class="btn-mini" data-pessoa="'+E(p.id)+'">Editar ficha</button> '+(p.instagram?'<a href="https://www.instagram.com/'+encodeURIComponent(p.instagram)+'/" target="_blank" rel="noopener">@'+E(p.instagram)+'</a>':'')+' '+E(p.telefone||'')+(registradas.length?'<p>Propostas registradas · '+links(registradas,'proposta')+'</p>':'')+(propostas.length?'<p>Propostas enviadas · '+links(propostas,'proposta')+'</p>':'')+(vendas.length?'<p>Vendas · '+links(vendas,'conexoes')+'</p>':'')+'</div></details>').join('')+(visiveis.length?'':'<p>Nenhum corretor encontrado.</p>')+(semAtribuicao?'<p class="nota">'+semAtribuicao+' registros sem vínculo inequívoco com o cadastro.</p>':'');
+      rank.innerHTML='<h3>Ranking de corretores</h3><p class="nota">Cada proposta conta uma vez, pela confirmação de envio ou pela primeira abertura do link. Vendas antigas sem data aparecem no período completo.</p>'+(aviso?'<p role="status">'+E(aviso)+' <button type="button" class="btn-mini" data-atualizar>Atualizar resultados</button></p>':'')+visiveis.map(({pessoa:p,propostas,registradas,vendas,pos})=>'<details class="rede-pessoa" data-corretor="'+E(p.id)+'"'+(vista.abertos.has(p.id)?' open':'')+'><summary><span>'+((ordem==='vendas'?temUnidades:temPropostas)?pos+'º':'—')+'</span>'+avatar(p)+'<span><b>'+E(p.nome)+'</b><small>'+E(p.empresa||'Avulso')+'</small></span><span>'+(temPropostas?registradas.length:'—')+' registradas · '+(temPropostas?propostas.length:'—')+' enviadas · '+(temUnidades?vendas.length:'—')+' vendas</span></summary><div class="rede-detalhe">'+linkDiario(p.id)+'<button class="btn-mini" data-pessoa="'+E(p.id)+'">Editar ficha</button> '+(p.instagram?'<a href="https://www.instagram.com/'+encodeURIComponent(p.instagram)+'/" target="_blank" rel="noopener">@'+E(p.instagram)+'</a>':'')+' '+E(p.telefone||'')+(registradas.length?'<p>Propostas registradas · '+links(registradas,'proposta')+'</p>':'')+(propostas.length?'<p>Propostas enviadas · '+links(propostas,'proposta')+'</p>':'')+(vendas.length?'<p>Vendas · '+links(vendas,'conexoes')+'</p>':'')+'</div></details>').join('')+(visiveis.length?'':'<p>Nenhum corretor encontrado.</p>')+(semAtribuicao?'<p class="nota">'+semAtribuicao+' registros sem vínculo inequívoco com o cadastro.</p>':'');
     }
-    filtros.forEach(f=>f.oninput=desenhar);desenhar();
+    filtros.forEach(f=>f.oninput=()=>{vista.filtros=filtros.map(c=>c.value);desenhar();});
+    rank.addEventListener('toggle',e=>{
+      if(!e.target.matches('.rede-pessoa')||!rank.contains(e.target))return;
+      const ficha=e.target.dataset.corretor;
+      if(e.target.open)vista.abertos.add(ficha);else vista.abertos.delete(ficha);
+    },true);
+    rank.addEventListener('click',e=>{
+      const link=e.target.closest('.rede-detalhe a[href^="#/"]');
+      if(!link||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      vista.filtros=filtros.map(c=>c.value);
+      const ficha=link.closest('.rede-pessoa');
+      vista.abertos.add(ficha.dataset.corretor);
+      vista.focalizar=ficha.dataset.corretor;
+    });
+    desenhar();
+    if(vista.focalizar){
+      const id=vista.focalizar;
+      vista.focalizar='';
+      const ficha=[...rank.querySelectorAll('.rede-pessoa')].find(el=>el.dataset.corretor===id);
+      if(ficha){
+        ficha.open=true;
+        requestAnimationFrame(()=>{
+          if(!ficha.isConnected||location.hash!==rota)return;
+          const resumo=ficha.querySelector('summary');
+          resumo.focus({preventScroll:true});
+          const box=resumo.getBoundingClientRect();
+          if(box.top<0||box.bottom>innerHeight)resumo.scrollIntoView({block:'center'});
+        });
+      }else if(!roster.some(p=>p.id===id)){
+        rank.insertAdjacentHTML('afterbegin','<p role="status">Este corretor não está no cadastro disponível.</p>');
+      }
+    }
     host.onclick=e=>{
       const b=e.target.closest('button');if(!b)return;
       if(b.hasAttribute('data-atualizar')){render(host);return;}
