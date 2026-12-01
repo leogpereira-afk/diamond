@@ -8,7 +8,7 @@ const unavailable=()=>result(503,{erro:'Não foi possível confirmar o salvament
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function executarPrevisaoCusto(body,usr,{getStore,sb}={}){
-  if(!usr||!(usr.papel==='admin'||usr.usuario==='domo'))return result(403,{erro:'Acesso restrito à gestão Diamond.'});
+  if(!usr||!(usr.papel==='admin'||(usr.coordenadorComercial===true&&usr._ehMaster===true)||usr.usuario==='domo'))return result(403,{erro:'Acesso restrito à gestão Diamond.'});
   if(!['carregar','salvar'].includes(body.operacao))return result(400,{erro:'Operação inválida.'});
   if(body.operacao==='carregar'){
     try{

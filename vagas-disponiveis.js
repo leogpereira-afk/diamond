@@ -1,6 +1,7 @@
 (function(){
  async function gerar(vagas,opts={}){
   if(!Array.isArray(vagas))throw Error('Lista de vagas inválida.');
+  if(!window.jspdf)await window.DiamondAssets?.pdf();
   const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),W=297,H=210,M=16;
   let logo=null;try{logo=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src='logo-diamond.png';});}catch{throw Error('Não foi possível carregar a marca. Tente novamente conectado.');}
   const groups=new Map();vagas.slice().sort((a,b)=>a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true})).forEach(v=>{const key=v.pavimento||'Pavimento não informado';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(v.codigo);});

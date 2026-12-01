@@ -22,7 +22,7 @@ async function carregarTabelas(getStore,u){
 }
 export async function executarCondicoes(body,usr,{getStore,sb,salvar,now=new Date()}={}){
  const result=(status,data)=>({status,data});
- if(!usr||!(usr.usuario==='domo'||usr.papel==='admin'))return result(403,{erro:'Acesso restrito à gestão Diamond.'});
+ if(!usr||!(usr.usuario==='domo'||usr.papel==='admin'||(usr.coordenadorComercial===true&&usr._ehMaster===true)))return result(403,{erro:'Acesso restrito à gestão Diamond.'});
  const store=getStore('vendas_condicoes');
  if(body.operacao==='listar')return result(200,{ok:true,condicoes:(await store.listJSON()).map(r=>r.valor)});
  if(!['carregar','salvar'].includes(body.operacao))return result(400,{erro:'Operação inválida.'});

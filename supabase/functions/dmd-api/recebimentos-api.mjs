@@ -24,7 +24,7 @@ function parametros(body){
  if(!parcelaId||!cronogramaChave||!Number.isSafeInteger(valor)||valor<=0||valor>1e12)throw erro('Informe a parcela e um valor positivo válido em centavos.');
  return {operacao,unidadeId,parcelaId,cronogramaChave,valor,data,observacao};
 }
-const autorizada=usr=>!!usr&&(usr.papel==='admin'||(usr.usuario==='domo'&&usr._ehMaster===true));
+const autorizada=usr=>!!usr&&(usr.papel==='admin'||(usr.coordenadorComercial===true&&usr._ehMaster===true)||(usr.usuario==='domo'&&usr._ehMaster===true));
 const clienteAtivo=c=>!!c&&c.ativo!==false&&!c.excluido&&!c.excluidoEm&&!c.deletedAt;
 function historicoAuditavel(r,D){
  const stamp=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)&&Number.isFinite(Date.parse(v));

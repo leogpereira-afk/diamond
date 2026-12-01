@@ -14,12 +14,24 @@ export function getStore(store) {
 }
 
 function storeKv(store) {
+  let usuariosLidos;
   return {
     async get(key, opts) {
       const { data, error } = await sb.from('dmd_kv').select('valor').eq('store', store).eq('key', key).maybeSingle();
       if (error) throw new Error('kv get ' + store + '/' + key + ': ' + error.message);
+      if (store === 'cfg' && key === 'usuarios') usuariosLidos = structuredClone(data?.valor ?? null);
       if (!data) return null;
       return (opts && opts.type === 'json') ? data.valor : JSON.stringify(data.valor);
+    },
+    async temRegistros() {
+      const { data,error } = await sb.from('dmd_kv').select('key').eq('store',store).limit(1);
+      if (error) throw new Error('Falha ao conferir os registros iniciais.');
+      return !!data?.length;
+    },
+    async inserirIniciais(registros) {
+      const linhas = registros.map(valor => ({store,key:valor.id,valor,atualizado_em:new Date().toISOString()}));
+      const {error} = await sb.from('dmd_kv').upsert(linhas,{onConflict:'store,key',ignoreDuplicates:true});
+      if (error) throw new Error('Falha ao criar os registros iniciais.');
     },
     async getMany(keys) {
       if (!keys.length) return [];
@@ -44,6 +56,13 @@ function storeKv(store) {
       return rows;
     },
     async setJSON(key, val) {
+      if (store === 'cfg' && key === 'usuarios') {
+        if (usuariosLidos === undefined) throw new Error('USUARIOS_CONFLITO');
+        const { error } = await sb.rpc('dmd_usuarios_salvar', { p_antes: usuariosLidos, p_depois: val });
+        if (error) throw new Error(error.message.includes('USUARIOS_CONFLITO') ? 'USUARIOS_CONFLITO' : 'Falha ao gravar os acessos.');
+        usuariosLidos = structuredClone(val);
+        return;
+      }
       const { error } = await sb.from('dmd_kv').upsert({ store, key, valor: val, atualizado_em: new Date().toISOString() });
       if (error) throw new Error('kv set ' + store + '/' + key + ': ' + error.message);
     },

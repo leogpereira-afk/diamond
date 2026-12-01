@@ -33,7 +33,7 @@ const STORE = (() => {
     const sess = getUser();
     const payload = { action, ...body };
     if (sess && !payload.auth) payload.auth = { usuario: sess.usuario, senhaHash: sess.senhaHash };
-    const leitura = (action === 'previsaoCusto' && body.operacao === 'carregar') || (['vendasCondicoes', 'caixaRecebimentos'].includes(action) && body.operacao === 'listar') || acoesDeLeitura.has(action) || (action === 'reservasPainel' && body.operacao === 'listar') || (action === 'vagas' && ['carregar', 'paraProposta'].includes(body.operacao));
+    const leitura = (action === 'gestaoComercial' && body.operacao === 'listar') || (action === 'experience' && body.operacao === 'listar') || (action === 'previsaoCusto' && body.operacao === 'carregar') || (['vendasCondicoes', 'caixaRecebimentos'].includes(action) && body.operacao === 'listar') || acoesDeLeitura.has(action) || (action === 'reservasPainel' && body.operacao === 'listar') || (action === 'vagas' && ['carregar', 'paraProposta'].includes(body.operacao));
     if (!leitura) { versaoLeitura++; leiturasEmCurso.clear(); return requisicao(payload); }
     const chave = JSON.stringify(payload);
     let pendente = leiturasEmCurso.get(chave);
@@ -81,6 +81,34 @@ const STORE = (() => {
   function limparDadosLocais() {
     [K.un, K.cfg, K.prop, K.usuarios, K.fila, K.last, K.leads, K.reservas].forEach((k) => localStorage.removeItem(k));
   }
+  function limparEspelhosGestao() {
+    [K.un, K.cfg, K.prop, K.usuarios, K.last, K.leads, K.reservas, 'dv_coord_scope', 'dv_temGeral'].forEach(k => localStorage.removeItem(k));
+    disponibilidadeValidada = false;
+    versaoLeitura++;
+    leiturasEmCurso.clear();
+  }
+  function aplicarPerfilComercial(rc) {
+    const s = getUser();
+    if (!s || s.papel === 'cliente' || s.aguardandoNome) return false;
+    const credencialMudou = (rc.papelSessao && s.papel !== rc.papelSessao) ||
+      (typeof s.ehMaster === 'boolean' && typeof rc.masterSessao === 'boolean' && s.ehMaster !== rc.masterSessao);
+    if (rc.autenticado === false || credencialMudou) {
+      limparEspelhosGestao();
+      logout();
+      window.dispatchEvent(new Event('diamond:acesso-comercial'));
+      return true;
+    }
+    if (s.papel !== 'corretor' || typeof rc.coordenadorComercial !== 'boolean') return false;
+    const habilitado = s.ehMaster === true && rc.coordenadorComercial;
+    if (!!s.coordenadorComercial === habilitado && !!s.viaUniversal === !!rc.viaUniversal) return false;
+    limparEspelhosGestao();
+    s.coordenadorComercial = habilitado;
+    s.viaUniversal = !!rc.viaUniversal;
+    if (habilitado) localStorage.setItem('dv_coord_scope', s.usuario);
+    setUser(s, !!localStorage.getItem(K.user));
+    window.dispatchEvent(new Event('diamond:acesso-comercial'));
+    return true;
+  }
   async function login(usuario, senha, lembrar) {
     const senhaHash = await sha256(String(senha).trim()); // ignora espaços acidentais na senha (comum no teclado do celular)
     const login0 = usuario.toLowerCase().trim();
@@ -99,11 +127,14 @@ const STORE = (() => {
     }
     const dono = localStorage.getItem('dv_owner');
     if (dono && dono !== r.usuario) limparDadosLocais(); // dono anterior diferente → começa limpo
+    if (localStorage.getItem('dv_coord_scope') && !r.coordenadorComercial) limparEspelhosGestao();
     localStorage.setItem('dv_owner', r.usuario);
     const sess = { usuario: r.usuario, nome: r.nome, telefone: r.telefone, papel: r.papel, empresa: r.empresa || '',
       corretores: Array.isArray(r.corretores) ? r.corretores : [], corretorAtivo: null, senhaHash,
+      viaUniversal: r.viaUniversal === true, coordenadorComercial: r.coordenadorComercial === true,
       ehMaster: !!r.ehMaster, temSenhaEquipe: !!r.temSenhaEquipe, logoId: r.logoId || '' }; // a SENHA usada define o papel (master x equipe)
     setUser(sess, lembrar !== false);
+    if (sess.coordenadorComercial) localStorage.setItem('dv_coord_scope', sess.usuario);
     // migra os hashes legados p/ salgado UMA vez, disparado pelo ADMIN (single-writer; o login é read-only no servidor).
     // fire-and-forget: não trava o login e é idempotente (só migra o que ainda é legado; depois vira no-op).
     if (r.papel === 'admin') {
@@ -122,6 +153,7 @@ const STORE = (() => {
     const dono = localStorage.getItem('dv_owner');
     if (dono && dono !== pick.empresaLogin) limparDadosLocais();
     localStorage.setItem('dv_owner', pick.empresaLogin);
+    if (localStorage.getItem('dv_coord_scope')) limparEspelhosGestao();
     const sess = {
       usuario: pick.empresaLogin, nome: pick.empresaNome, papel: 'corretor', empresa: pick.empresaNome,
       corretores: [{ nome: pick.nome, telefone: pick.telefone || '' }],
@@ -205,7 +237,8 @@ const STORE = (() => {
   const getReservas = () => lsGet(K.reservas, []);
   async function pullReservas(propagarErro = false) {
     if (!navigator.onLine || !getUser()) return getReservas();
-    try { const r = await api('listReservas'); lsSet(K.reservas, r.reservas || []); emit('dados', { tipo: 'reservas' }); } catch (e) { _erroLeitura = e; emit('sync', status()); if (propagarErro) throw e; }
+    const escopo = escopoLeitura();
+    try { const r = await api('listReservas'); if (escopo !== escopoLeitura()) return getReservas(); lsSet(K.reservas, r.reservas || []); emit('dados', { tipo: 'reservas' }); } catch (e) { _erroLeitura = e; emit('sync', status()); if (propagarErro) throw e; }
     return getReservas();
   }
   async function pedirReserva(dados, mesmoAssim) {
@@ -246,9 +279,11 @@ const STORE = (() => {
   // puxa os leads do servidor p/ o espelho local (escopo = corretor ativo; o servidor filtra)
   async function pullLeads(propagarErro = false) {
     const s = getUser(); if (!s || !navigator.onLine) return getLeads();
-    if (s.papel !== 'admin' && !_como()) return getLeads(); // empresa sem corretor escolhido: nada a puxar
+    if (!podeVerPainel() && !_como()) return getLeads(); // empresa sem corretor escolhido: nada a puxar
+    const escopo = escopoLeitura();
     try {
       const r = await api('listLeads', { comoCorretor: _como() });
+      if (escopo !== escopoLeitura()) return getLeads();
       aplicaLote(K.leads, r.leads || [], 'delLead', 'upsertLead', 'lead', true);
       emit('dados', { tipo: 'leads' });
     } catch (e) { _erroLeitura = e; emit('sync', status()); if (propagarErro) throw e; }
@@ -266,7 +301,8 @@ const STORE = (() => {
   function logout() { localStorage.removeItem(K.user); sessionStorage.removeItem(K.user); disponibilidadeLive?.restart(); }
   const isAdmin = () => { const u = getUser(); return !!u && u.papel === 'admin'; };
   const ehDomo = () => { const u = getUser(); return !!u && u.usuario === 'domo'; };       // login da construtora
-  const podeVerPainel = () => isAdmin() || ehDomo();                                          // vê tudo (admin OU domo)
+  const ehCoordenador = () => { const u = getUser(); return !!u && u.papel === 'corretor' && u.ehMaster === true && u.coordenadorComercial === true; };
+  const podeVerPainel = () => isAdmin() || ehDomo() || ehCoordenador();                                          // vê tudo (admin OU domo)
   // muda SÓ o status + vendedor de uma unidade (admin/domo). Direto no servidor + atualiza local.
   async function salvarCadastroCliente(dados) {
     if(filaGet().some(x=>x.action==='upsertLead'&&x.lead?.id===dados.id))throw Error('Este cliente tem alterações pendentes no CRM. Aguarde a sincronização antes de editar os dados.');
@@ -275,9 +311,9 @@ const STORE = (() => {
     aplicaLead(r.lead);if(r.unidade)aplicaUnidade(r.unidade);for(const u of r.unidades||[])aplicaUnidade(u);
     emit('dados',{tipo:'leads'});return r;
   }
-  async function setVendedor(unidade, status, vendedorNome, vendedorEmpresa, vendedorUsuario) {
+  async function setVendedor(unidade, status, vendedorNome, vendedorEmpresa, vendedorUsuario, vendedorId) {
     const s = getUser(); if (!s) throw new Error('sessão inválida');
-    const r = await api('setVendedor', { unidade, status, vendedorNome, vendedorEmpresa, ...(vendedorUsuario!==undefined?{vendedorUsuario}:{}), auth: { usuario: s.usuario, senhaHash: s.senhaHash } });
+    const r = await api('setVendedor', { unidade, status, vendedorNome, vendedorEmpresa, ...(vendedorUsuario!==undefined?{vendedorUsuario}:{}), ...(vendedorId!==undefined?{vendedorId}:{}), auth: { usuario: s.usuario, senhaHash: s.senhaHash } });
     if (r && r.unidade) { const arr = getUnidades(); const i = arr.findIndex((u) => u.id === r.unidade.id); if (i >= 0) { arr[i] = r.unidade; localStorage.setItem(K.un, JSON.stringify(arr)); } }
     return r;
   }
@@ -752,7 +788,7 @@ const STORE = (() => {
   }
 
   let cicloLeitura = null;
-  const escopoLeitura = () => { const s = getUser() || {}; return JSON.stringify([s.usuario, s.senhaHash, s.papel, _como(), versaoLeitura]); };
+  const escopoLeitura = () => { const s = getUser() || {}; return JSON.stringify([s.usuario, s.senhaHash, s.papel, s.coordenadorComercial === true, _como(), versaoLeitura]); };
   async function lerPaginas(action, campo, extras, escopo) {
     let after = null; const registros = [];
     for (let pg = 0; pg < 50; pg++) {
@@ -782,10 +818,14 @@ const STORE = (() => {
           lerPaginas('list', 'unidades', {}, escopo),
           api('getCfg'),
           interno ? lerPaginas('listPropostas', 'propostas', { comoCorretor: como }, escopo) : null,
-          interno && (sess.papel === 'admin' || como) ? api('listLeads', { comoCorretor: como }) : null,
+          interno && (podeVerPainel() || como) ? api('listLeads', { comoCorretor: como }) : null,
           interno ? api('listReservas') : null,
         ]);
         if (escopo !== escopoLeitura()) return;
+        if (results[1].status === 'fulfilled' && aplicarPerfilComercial(results[1].value)) {
+          await pull(onRefresh);
+          return;
+        }
         const protegerPar = () => {
           const falha = results.slice(0, 2).find(x => x.status === 'rejected');
           if (falha) results[0] = results[1] = falha;
@@ -850,7 +890,7 @@ const STORE = (() => {
       receber:event=>{
         if(typeof event.id!=='string'||typeof event.status!=='string')return;
         versaoLeitura++; // discard reads started before the committed status notification
-        if(event.status!=='Disponível'&&!isAdmin()){
+        if(event.status!=='Disponível'&&!isAdmin()&&!ehCoordenador()){
           const units=getUnidades().map(u=>u.id===event.id
             ? {id:u.id,unidade:u.unidade,status:event.status,precoRestrito:true}:u);
           lsSet(K.un,units);
@@ -860,7 +900,17 @@ const STORE = (() => {
       }
     });
     disponibilidadeLive?.restart();
-    window.addEventListener('storage',()=>disponibilidadeLive?.restart());
+    window.addEventListener('storage', e => {
+      disponibilidadeLive?.restart();
+      if (e.key !== K.user || !e.oldValue || sessionStorage.getItem(K.user)) return;
+      let antes;
+      try { antes = JSON.parse(e.oldValue); } catch { return; }
+      const atual = getUser();
+      if (antes.usuario !== atual?.usuario || antes.papel !== atual?.papel ||
+          !!antes.coordenadorComercial !== !!atual?.coordenadorComercial || !!antes.viaUniversal !== !!atual?.viaUniversal) {
+        window.dispatchEvent(new Event('diamond:acesso-comercial'));
+      }
+    });
     setInterval(() => { trySync(); }, 8000);
     setInterval(() => { if (!document.hidden) pull(onRefresh); }, 30000);
     window.addEventListener('offline', invalidarDisponibilidade);
@@ -871,7 +921,7 @@ const STORE = (() => {
 
   return {
     disponibilidadeConfirmada:()=>navigator.onLine && disponibilidadeValidada,
-    api, sha256, login, logout, getUser, setUser, setCorretorAtivo, setMeusCorretores, trocarMinhaSenha, setSenhaEquipe, enviarPropostaPdf, isAdmin,
+    api, ehCoordenador, aplicarPerfilComercial, sha256, login, logout, getUser, setUser, setCorretorAtivo, setMeusCorretores, trocarMinhaSenha, setSenhaEquipe, enviarPropostaPdf, isAdmin,
     entrarComoUniversal, setSenhaCorretorGeral, temSenhaCorretorGeral: () => lsGet('dv_temGeral', false),
     getLeads, pullLeads, salvarLead, excluirLead, arquivarPropostaPdf, listEnvios, salvarCadastroCliente,
     getReservas, pullReservas, pedirReserva, excluirReserva,

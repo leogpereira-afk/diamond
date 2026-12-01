@@ -140,10 +140,11 @@
     app().innerHTML = `<section class="registro">
       <a class="volta" href="${esc(volta)}">← Voltar à consulta</a>
       <header class="registro-top"><div class="dv-record-title">${uiIcon(location.hash.split('/')[1])}<div><span class="registro-kicker">Proposta original · ${fmtData(p.criadoEm)}</span><h1>${esc(p.cliente || 'Cliente não informado')}</h1><p>Unidade ${esc(p.unidade)} · ${esc(p.formaLabel || (p.forma === 'scp' ? 'SCP' : p.forma) || 'Proposta')}</p></div></div><div class="registro-valor"><small>Valor registrado</small><strong>${fmt(p.neg, 2)}</strong></div></header>
-      <nav class="registro-acoes" aria-label="Navegação da proposta">${STORE.isAdmin() && u && p.forma !== 'scp' ? `<a class="btn-mini" href="#/sim/${encodeURIComponent(u.id)}?editar=${encodeURIComponent(p.id)}">Editar no simulador</a>` : ''}${u ? `<a class="btn-mini" href="${esc(rotaRegistro('conexoes', u.id))}">⌂ Histórico da unidade</a><span class="registro-status">Unidade hoje: ${esc(u.status)}</span>` : '<span class="registro-status">Unidade não localizada</span>'}</nav>
+      <nav class="registro-acoes" aria-label="Navegação da proposta">${window.ComercialStore?.podeAcessar() ? '<button id="rede-envio" class="btn-mini">Confirmar envio ao cliente</button>' : ''}${podeSimularCompleto() && u && p.forma !== 'scp' ? `<a class="btn-mini" href="#/sim/${encodeURIComponent(u.id)}?editar=${encodeURIComponent(p.id)}">Editar no simulador</a>` : ''}${u ? `<a class="btn-mini" href="${esc(rotaRegistro('conexoes', u.id))}">⌂ Histórico da unidade</a><span class="registro-status">Unidade hoje: ${esc(u.status)}</span>` : '<span class="registro-status">Unidade não localizada</span>'}</nav>
       <div class="registro-grade"><section class="painel"><h2>Condições da proposta</h2>${condicoesSalvasHTML(p)}</section><section class="painel"><h2>Atendimento</h2><dl class="registro-dados"><div><dt>Corretor original</dt><dd>${esc(p.corretor || 'Não informado')}</dd></div><div><dt>Empresa</dt><dd>${esc(p.corretorEmpresa || 'Não informada')}</dd></div><div><dt>Telefone do cliente</dt><dd>${esc(p.clienteTel || 'Não informado')}</dd></div></dl><p class="nota">Esta consulta preserva os valores e a autoria do registro original.</p></section></div>
       <section class="painel"><h2>Cliente e envios vinculados</h2><div id="registro-conexoes"><p class="nota">Consultando vínculos…</p></div></section>
     </section>`;
+    window.DiamondRede?.confirmarEnvio($('#rede-envio'),p);
     await carregarConexoes((envios) => {
       const lista = envios.filter((e) => e.propostaId === p.id);
       const ids = new Set([p.leadId, ...lista.map((e) => e.leadId)].filter(Boolean));
@@ -234,7 +235,7 @@
                     : '') + (u.ehMaster ? ' <a href="#" id="topo-equipe" class="topo-acao">equipe</a>' : '')}</span>
                  <button class="btn-mini" id="btn-sair">sair</button>` : ''}
         </div>
-      </div>${window.DiamondNavegacao?.html({allowed:!!u && STORE.podeVerPainel(),isAdmin:STORE.isAdmin(),hash:location.hash||'#/home'})||''}`;
+      </div>${window.DiamondNavegacao?.html({allowed:!!u && STORE.podeVerPainel(),isAdmin:STORE.isAdmin(),comercial:!!window.ComercialStore?.podeAcessar(),hash:location.hash||'#/home'})||''}`;
     const nav = $('#topo .gestao-nav'); if(nav && window.matchMedia('(max-width:760px)').matches) nav.removeAttribute('open');
     const tl = $('#topo-logo'); if (tl && u && u.logoId) { STORE.obterFoto(u.logoId).then((f) => { const el = $('#topo-logo'); if (f && el) el.src = `data:${f.mime};base64,${f.base64}`; }); }
     const b = $('#btn-sair'); if (b) b.onclick = () => { STORE.logout(); location.hash = '#/login'; location.reload(); }; // reload zera PII em memória
@@ -571,6 +572,19 @@
     });
     return out;
   }
+  const chaveAutor = r => r.chave || (r.usuario || '')+'|'+(r.nome || '');
+  function seletorRede(id,draft,aoEscolher) {
+    if (!window.ComercialStore?.podeAcessar()) return;
+    const el=$('#'+id); if (!el) return;
+    const atual=ator(), lista=corretoresParaProposta();
+    if(!lista.some(r=>chaveAutor(r)===chaveAutor(atual)))lista.unshift(atual);
+    if(draft.autor&&!lista.some(r=>chaveAutor(r)===chaveAutor(draft.autor)))lista.push(draft.autor);
+    for(const r of lista)el.add(new Option(corrLabel(r),chaveAutor(r)));
+    el.value=chaveAutor(draft.autor||atual);
+    el.onchange=()=>{draft.autor=lista.find(r=>chaveAutor(r)===el.value);draft.propostaId=null;draft.criadoEm=null;aoEscolher?.(draft.autor||atual);};
+    window.DiamondRede.preencherAutores(el,lista,el.value);
+  }
+  const autoriaProposta = c => ({corretor:c.nome,corretorUsuario:c.usuario,corretorTel:c.telefone||'',corretorPapel:c.papel,corretorEmpresa:c.empresa||'',...(c.corretorId?{corretorId:c.corretorId}:{})});
   const corrLabel = (r) => r.nome + (r.empresa ? ' · ' + r.empresa : (r.papel === 'admin' ? ' · Domo' : ''));
 
   // ---------- HOME (espelho) ----------
@@ -598,13 +612,14 @@
     const somaVend = vend.reduce((s, u) => s + valorNegociadoTabela(u, cfg), 0);
     const chip = (label, arr, soma, status, cls) =>
       `<button class="chip ${cls} ${filtros.status === status ? 'on' : ''}" data-status="${status}">
-        ${uiIcon(status==='Disponível'?'key':status==='Reservado'?'calendar':'building')}<span>${label}: <b>${arr.length}</b></span>${STORE.isAdmin() && soma > 0 ? ' · ' + fmt(soma) : ''}</button>`;
+        ${uiIcon(status==='Disponível'?'key':status==='Reservado'?'calendar':'building')}<span>${label}: <b>${arr.length}</b></span>${podeSimularCompleto() && soma > 0 ? ' · ' + fmt(soma) : ''}</button>`;
     app().innerHTML = `
       ${window.DiamondVisual?.heading('home','Espelho de unidades','Disponibilidade, plantas e tabela comercial.')||''}
       <div class="espelho-top">
         ${STORE.podeVerPainel()?'<a class="btn-crm" href="#/admin/reservas">🔖 Reservar apartamento</a>':''}
-        ${cli ? '' : `${(STORE.getUser() || {}).usuario === 'domo' ? '<a class="btn-crm" href="#/scp">💠 SCP</a> <a class="btn-crm" href="#/admin/painel">◫ Painel de gestão</a>' : ''}
-        ${(STORE.isAdmin() || (STORE.getUser() || {}).usuario === 'domo') ? '<a class="btn-crm" href="#/retorno">📈 Retorno financeiro</a>' : ''}
+        ${cli ? '' : `${ehLoginDomo() ? '<a class="btn-crm" href="#/scp">💠 SCP</a> <a class="btn-crm" href="#/admin/painel">◫ Painel de gestão</a>' : ''}
+        ${window.ComercialStore?.podeAcessar() ? '<a class="btn-crm" href="#/comercial">Gestão comercial</a>' : ''}
+        ${(STORE.isAdmin() || ehLoginDomo()) ? '<a class="btn-crm" href="#/retorno">📈 Retorno financeiro</a>' : ''}
         ${STORE.podeVerPainel() ? '' : '<a class="btn-crm" href="#/clientes">👥 Clientes</a>'}`}
         ${!cli ? '<button class="btn-baixar" id="baixar-vagas">⬇ Vagas disponíveis (PDF)</button>' : ''}
         ${!cli || cc.baixarPdf ? '<button class="btn-baixar" id="baixar-tabela">⬇ Baixar tabela (PDF)</button>' : ''}
@@ -628,7 +643,7 @@
           const temDesc = (u.desconto || 0) > 0;
           const restrito = u.status === 'Reservado' && !STORE.podeVerPainel();
           const pedida = resPend[u.id]; // pedido de reserva pendente → todos veem (evita 2 corretores no mesmo apto)
-          const clicavel = !cli && (u.status === 'Disponível' || STORE.isAdmin()); // corretor não abre vendido/reservado; cliente não abre nada
+          const clicavel = !cli && (u.status === 'Disponível' || podeSimularCompleto()); // corretor não abre vendido/reservado; cliente não abre nada
           return `<${clicavel ? 'a' : 'div'} class="lin ${u.status === 'Vendido' ? 'vendido' : u.status === 'Reservado' ? 'reservado' : ''} ${clicavel ? '' : 'lin-travada'}" data-un="${esc(String(u.unidade))}" ${clicavel ? `href="#/sim/${encodeURIComponent(u.id)}"` : ''}>
             <span class="lin-foto" data-fotoid="${fotoDe(u, cfg)}"></span>
             <span class="lin-un">${esc(u.unidade)}</span>
@@ -733,7 +748,7 @@
     const u = STORE.unidadePorId(id);
     if (!u) { app().innerHTML = '<div class="vazio">Unidade não encontrada. <a href="#/home">voltar ao espelho</a></div>'; return; }
     if (!STORE.isAdmin() && u.status !== 'Disponível') { app().innerHTML = '<div class="vazio">Unidade indisponível. <a href="#/home">voltar ao espelho</a></div>'; return; }
-    const user = ator(); // quem assina a proposta (corretor ativo da empresa, ou o próprio admin)
+    const usuarioPadrao = ator();
     const baseQuartos = valorNegociadoTabela(u, cfg);
     const temDesc = (u.desconto || 0) > 0;
     // Nos planos de 36 e 48 mensais, a final acompanha automaticamente o prazo.
@@ -743,6 +758,7 @@
     const parcelasOpts = PLANO.opcoesParcelasProposta(cfg);
     const parcelaDefault = parcelasOpts[Math.min(1, parcelasOpts.length - 1)]; // 2ª opção (ex.: 24x) ou a 1ª
     const d = _uniDraft[id] || (_uniDraft[id] = { cliente: '', clienteTel: '', planoOn: false, parcelas: parcelaDefault, entradaPct: entDefault, finalPct: finDefault, entradaCustom: false, diluirBaloes: false });
+    let user = window.ComercialStore?.podeAcessar() && d.autor || usuarioPadrao;
     d.quartos = window.DiamondProposta.quartos(u,d.quartos);
     const vt = window.DiamondProposta.valorComQuartos(baseQuartos,u,d.quartos);
     if (!parcelasOpts.includes(d.parcelas)) d.parcelas = parcelaDefault; // sanitiza se a opção mudou
@@ -908,9 +924,10 @@
           <div class="registro-acoes uni-conexoes"><a class="btn-mini" href="${esc(rotaRegistro('conexoes', u.id))}">📄 Histórico desta unidade</a></div>
           <h3>Proposta</h3>
           <div class="form">
+            ${window.ComercialStore?.podeAcessar() ? '<label>Corretor da proposta<select id="u-corretor"></select></label>' : ''}
             <label>Cliente<input id="u-cliente" value="${esc(d.cliente)}" placeholder="nome do cliente"></label>
             <label>Telefone do cliente<input id="u-tel" type="tel" inputmode="tel" value="${esc(d.clienteTel)}" placeholder="(34) 9 9999-9999"></label>
-            <label>Corretor<input value="${esc(user.nome)}${user.empresa ? ' · ' + esc(user.empresa) : ''}" disabled></label>
+            ${window.ComercialStore?.podeAcessar() ? '' : `<label>Corretor<input value="${esc(user.nome)}${user.empresa ? ' · ' + esc(user.empresa) : ''}" disabled></label>`}
           </div>
           <div class="acoes">
             <button class="btn btn-whats" id="u-whats">Enviar proposta no WhatsApp</button>
@@ -940,6 +957,7 @@
     const fotoUn = fotoDe(u, cfg,d.quartos);
     if (fotoUn) { const sf = $('.sim-foto'); if (sf) { sf.style.cursor = 'zoom-in'; sf.onclick = () => abrirVisor([fotoUn], 0); } }
     // trocar de cliente = proposta NOVA (não sobrescreve a anterior no Histórico)
+    seletorRede('u-corretor',d,selecionado=>{user=selecionado;});
     $('#u-cliente').oninput = (e) => { d.cliente = e.target.value; d.propostaId = null; d.criadoEm = null; };
     $('#u-tel').oninput = (e) => { d.clienteTel = e.target.value; d.propostaId = null; d.criadoEm = null; };
     const pl = $('#u-plano'); if (pl) pl.onchange = () => { d.planoOn = pl.checked; vUnidade(id); };
@@ -1031,7 +1049,7 @@
         id: d.propostaId || (d.propostaId = 'p-' + Date.now() + '-' + u.unidade),
         unidadeId: u.id, unidade: u.unidade, area: u.area, vaga: d.vaga || null,
         cliente: d.cliente.trim(), clienteTel: d.clienteTel.trim(),
-        corretor: user.nome, corretorUsuario: user.usuario, corretorTel: user.telefone || '', corretorPapel: user.papel, corretorEmpresa: user.empresa || '',
+        corretor: user.nome, corretorUsuario: user.usuario, corretorTel: user.telefone || '', corretorPapel: user.papel, corretorEmpresa: user.empresa || '', ...(user.corretorId?{corretorId:user.corretorId}:{}),
         ...dadosQuartos(u,cfg,d.quartos,baseQuartos),
         neg: vt, forma: comPlano ? 'perso' : 'avista', formaLabel: comPlano ? 'Personalizado' : 'À vista',
         inp: comPlano
@@ -1108,7 +1126,7 @@
       try {
         const r = await preparar(); if (!r) { if (win) win.close(); return; }
         // CRM primeiro: o link nasce amarrado ao cliente → as aberturas/interesse voltam pro corretor certo
-        const cr = await crmRegistrar({ cliente: d.cliente, clienteTel: d.clienteTel, unidade: u.unidade, estagio: 'proposta' });
+        const cr = await crmRegistrar({ autor: d.autor, cliente: d.cliente, clienteTel: d.clienteTel, unidade: u.unidade, estagio: 'proposta' });
         if (cr && cr.id) STORE.salvarProposta({ ...r.proposta, leadId: cr.id });
         const base64 = r.doc.output('datauristring').split(',')[1];
         const link = await STORE.enviarPropostaPdf(base64, { unidade: u.unidade, valor: u.precoBase ? vt : 0, area: u.area || 0, andar: u.andar, cliente: d.cliente, corretor: user.nome, corretorTel: user.telefone, empresa: user.empresa, propostaId: d.propostaId, leadId: (cr && cr.id) || '' });
@@ -1144,7 +1162,7 @@
       ].join('\n');
       window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank');
       try {
-        const cr = await crmRegistrar({ cliente: d.cliente, clienteTel: d.clienteTel, unidade: u.unidade, estagio: 'negociando', temp: 'quente', forceTemp: true });
+        const cr = await crmRegistrar({ autor: d.autor, cliente: d.cliente, clienteTel: d.clienteTel, unidade: u.unidade, estagio: 'negociando', temp: 'quente', forceTemp: true });
         toast('Pedido registrado · aguardando confirmação da Domo' + (cr && cr.acao === 'novo' ? ' · cliente salvo no CRM 👥' : cr && cr.acao === 'atualizado' ? ' · CRM atualizado 👥' : '') + ' ✓');
       } finally { rb.disabled = false; }
     };
@@ -1196,7 +1214,7 @@
           // Propostas antigas não registraram a versão. Preservar o valor sem atribuir a tabela atual.
           const baseSalva = p.valorBaseQuartos ?? (p.neg - window.DiamondProposta.adicionalQuartos(u,sim.inp.quartos));
           sim.tabela = p.tabela ? {...p.tabela, key:'salva', neg:baseSalva} : {key:'salva',versao:'',dataTabela:'',neg:baseSalva,valorTabela:null,desconto:null,origem:'sem_registro',observacao:'Esta proposta não guardou a versão da tabela. O valor salvo foi preservado.'};
-          if (p.corretor) sim.corretorKey = (p.corretorUsuario || '') + '|' + p.corretor; // reabre já no corretor da proposta
+          if (p.corretor) sim.corretorKey = p.corretorId ? 'rede:'+p.corretorId : (p.corretorUsuario || '') + '|' + p.corretor; // reabre já no corretor da proposta
         }
       }
     }
@@ -1225,14 +1243,14 @@
     const rosterCorr = corretoresParaProposta();
     if (!sim.corretorKey) sim.corretorKey = _simCorretorKey || ((user.usuario || '') + '|' + (user.nome || ''));
     const resolveCorr = () => {
-      const achou = corretoresParaProposta().find((r) => (r.usuario + '|' + r.nome) === sim.corretorKey);
+      const achou = rosterCorr.find((r) => chaveAutor(r) === sim.corretorKey);
       if (achou) return achou;
       const p = sim.propostaId ? STORE.getPropostas().find((x) => x.id === sim.propostaId) : null;
-      if (p && p.corretor) return { nome: p.corretor, usuario: p.corretorUsuario || '', empresa: p.corretorEmpresa || '', telefone: p.corretorTel || '', papel: p.corretorPapel || 'corretor' };
+      if (p && p.corretor) return { ...(p.corretorId?{corretorId:p.corretorId,chave:'rede:'+p.corretorId}:{}), nome: p.corretor, usuario: p.corretorUsuario || '', empresa: p.corretorEmpresa || '', telefone: p.corretorTel || '', papel: p.corretorPapel || 'corretor' };
       return { nome: user.nome, usuario: user.usuario, empresa: user.empresa || '', telefone: user.telefone || '', papel: user.papel };
     };
     // se o corretor da proposta reaberta não está na lista (ex.: renomeado), inclui como 1ª opção p/ não sumir
-    if (!rosterCorr.some((r) => (r.usuario + '|' + r.nome) === sim.corretorKey)) rosterCorr.unshift(resolveCorr());
+    if (!rosterCorr.some((r) => chaveAutor(r) === sim.corretorKey)) rosterCorr.unshift(resolveCorr());
     const perso = inp.forma === 'perso';
     const resumoHTML = () => `<h3>Resumo</h3><p class="sim-referencia">${!sim.tabela ? 'Consultando a referência da tabela…' : sim.tabela?.versao ? 'Tabela '+esc(sim.tabela.versao)+' · '+esc(sim.tabela.dataTabela || 'Data não registrada') : 'Valor da proposta salva · tabela não registrada'}</p><div class="linhas">
       <div><span>Entrada${perso ? ' ('+pctStr(inp.entradaPct)+')' : ''} · ${fmtData(plano.cronograma[0]?.data)}</span><b>${fmt(plano.ent,2)}</b></div>
@@ -1241,7 +1259,7 @@
       ${plano.fin ? `<div><span>Parcela final${perso ? ' ('+pctStr(inp.finalPct)+')' : ''} · mês ${plano.chavesMes}</span><b>${fmt(plano.fin,2)}</b></div>` : ''}
       ${perso && !plano.balQtde && !plano.fin ? '<div class="sim-sem-balao"><span>Sem balão e sem parcela final</span><b>Saldo nas mensais</b></div>' : ''}
       <div><span>Total nominal</span><b>${fmt(plano.totalNominal,2)}</b></div>
-      ${STORE.isAdmin() ? `<div><span>${inp.semComissao ? 'Sem comissão' : 'Corretagem '+pctStr(comissao.percentual)+' ('+esc(comissao.quemPaga)+')'}</span><b class="${comissao.valor?'neg':''}">${fmt(comissao.valor,2)}</b></div><div class="destaque"><span>LÍQUIDO DA VENDA</span><b>${fmt(liquido,2)}</b></div>` : ''}
+      ${podeSimularCompleto() ? `<div><span>${inp.semComissao ? 'Sem comissão' : 'Corretagem '+pctStr(comissao.percentual)+' ('+esc(comissao.quemPaga)+')'}</span><b class="${comissao.valor?'neg':''}">${fmt(comissao.valor,2)}</b></div><div class="destaque"><span>LÍQUIDO DA VENDA</span><b>${fmt(liquido,2)}</b></div>` : ''}
       </div>`;
     const cronogramaHTML = () => `<h3>Cronograma</h3><div class="tabela-wrap"><table class="tabela"><thead><tr><th>Mês</th><th>Vencimento</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${PLANO.linhasSeparadas(plano).map(l=>{
       const de=[];if(l.entrada)de.push(perso?'Entrada ('+pctStr(inp.entradaPct)+')':'Entrada / sinal');if(l.parcela)de.push('Parcela mensal');if(l.balao)de.push('Balão');if(l.chaves)de.push('Parcela final'+(perso?' ('+pctStr(inp.finalPct)+')':''));
@@ -1300,7 +1318,7 @@
               <label>Cliente<input id="s-cliente" value="${esc(inp.cliente)}" placeholder="nome do cliente"></label>
               <label>Telefone do cliente<input id="s-clientetel" type="tel" inputmode="tel" value="${esc(inp.clienteTel)}" placeholder="(34) 9 9999-9999"></label>
               <label>Corretor <span class="nota" style="font-weight:400">— em nome de quem sai a proposta</span>
-                <select id="s-corretor">${rosterCorr.map((r) => { const k = r.usuario + '|' + r.nome; return `<option value="${esc(k)}" ${k === sim.corretorKey ? 'selected' : ''}>${esc(corrLabel(r))}</option>`; }).join('')}</select></label>
+                <select id="s-corretor">${rosterCorr.map((r) => { const k = chaveAutor(r); return `<option value="${esc(k)}" ${k === sim.corretorKey ? 'selected' : ''}>${esc(corrLabel(r))}</option>`; }).join('')}</select></label>
               <label>Data da proposta<input id="s-data" type="date" value="${inp.dataProposta}"></label>
               <label>Dia de vencimento<input id="s-dia" type="number" min="1" max="28" value="${inp.diaVenc}"></label>
             </div>
@@ -1390,6 +1408,7 @@
     };
     sim.pintarTabelas=pintarTabelas;
     pintarTabelas();if(sim.historicoEstado==='inicial')carregarTabelas();
+    window.DiamondRede?.preencherAutores($('#s-corretor'),rosterCorr,sim.corretorKey);
     {const el=$('#s-corretor');if(el)el.onchange=e=>{sim.corretorKey=e.target.value;_simCorretorKey=e.target.value;_sujo=true;sim.atualizarSalvamento?.();};}
     liga('#s-cliente','cliente');liga('#s-clientetel','clienteTel');liga('#s-data','dataProposta');liga('#s-dia','diaVenc',1);
     $('#s-forma').onchange=e=>{inp.forma=e.target.value;_sujo=true;redesenhar();};liga('#s-indice','indice');
@@ -1407,7 +1426,7 @@
         id: sim.propostaId || ('p-' + Date.now() + '-' + u.unidade), vaga: sim.vaga || null,
         unidadeId: u.id, unidade: u.unidade, area: u.area,
         cliente: inp.cliente.trim(), clienteTel: inp.clienteTel.trim(),
-        corretor: c.nome, corretorUsuario: c.usuario, corretorTel: c.telefone || '', corretorPapel: c.papel, corretorEmpresa: c.empresa || '',
+        ...autoriaProposta(c),
         neg, forma: inp.forma, formaLabel: plano.formaLabel,
         inp: { ...inp }, criadoEm: sim.criadoEm || new Date().toISOString(),
       };
@@ -1416,7 +1435,7 @@
       calcular();
       if(!neg || !Number.isFinite(neg)){toast('Selecione uma tabela com preço válido para a unidade.',true);return false;}
       if (!inp.cliente.trim()) { toast('Preencha o nome do cliente.', true); return false; }
-      if (u.status === 'Vendido' && !STORE.isAdmin()) { toast('Unidade vendida — fale com o administrador.', true); return false; }
+      if (u.status === 'Vendido' && !podeSimularCompleto()) { toast('Unidade vendida — fale com o administrador.', true); return false; }
       if (inp.forma==='perso' && [inp.entradaPct,inp.finalPct,inp.nParcelas,inp.balQtde,inp.balValor,inp.balPrimeiro,inp.balIntervalo,inp.chavesMes].some(n=>!Number.isFinite(n)||n<0)){toast('Confira os valores do pagamento: não use números negativos.',true);return false;}
       if (avisoRegra()) { toast(avisoRegra(),true); return false; }
       if (plano.parcelaNegativa) { toast('Ajuste o plano: entrada + parcela final + balões passam de 100%.', true); return false; }
@@ -1552,6 +1571,7 @@
   }
   async function gerarPDF(p, plano, cfg) {
     if(p.tabela)cfg={...cfg,versao:p.tabela.versao||'versão não registrada',dataTabela:p.tabela.dataTabela||'data não registrada'};
+    if (!window.jspdf) await window.DiamondAssets?.pdf();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const W = 595, H = 842, M = 40;
@@ -1751,6 +1771,7 @@
 
   // ---------- proposta simples (só o valor da unidade — usada pelo corretor) ----------
   async function gerarPropostaSimples(u, cfg, cliente, clienteTel, user, vaga = null, proposta = {}) {
+    if (!window.jspdf) await window.DiamondAssets?.pdf();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const W = 595, H = 842, M = 40, CX = W / 2, LIME = [228, 247, 43];
@@ -1830,6 +1851,7 @@
 
   // ---------- PDF da SCP (co-marca Diamond/Domo) ----------
   async function gerarPdfScp(u, base, opts, cfg, user, cliente, tel) {
+    if (!window.jspdf) await window.DiamondAssets?.pdf();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const W = 595, H = 842, M = 40, CX = W / 2, LIME = [228, 247, 43];
@@ -1932,6 +1954,7 @@
 
   // ---------- tabela em GRADE por andar (estilo espelho) — A4 inteiro, uma página ----------
   async function gerarTabelaPDF(cfg, unidades) {
+    if (!window.jspdf) await window.DiamondAssets?.pdf();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const W = 595, H = 842, M = 22;
@@ -2035,6 +2058,7 @@
   // senão uma lista parcial passaria por espelho completo do prédio. Sai também a
   // fila de pedidos de reserva, que é o que a tela tem e o espelho do cliente não.
   async function gerarListaVendasPDF(cfg, unidades, pedidos, filtro) {
+    if (!window.jspdf) await window.DiamondAssets?.pdf();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const W = 595, H = 842, M = 40;
@@ -2378,6 +2402,7 @@
             return `<div class="lead-campo"><span class="lead-lbl">Corretor responsável <small class="lead-lbl-sub">reatribui o cliente e as propostas dele</small></span><select class="l-corretor" data-atual="${esc(cur)}">${opts}</select></div>`;
           })() : ''}
           <div class="lead-form">
+            <label>Origem do cliente<select class="l-origem">${['','Instagram','Google','Site','Indicação','Evento','Imobiliária','Outro'].map(o=>`<option value="${o}" ${l.origemComercial===o?'selected':''}>${o||'Não informada'}</option>`).join('')}</select></label>
             <label>1º contato<input type="date" class="l-prim" value="${esc(l.primeiroContato || '')}"></label>
             <label>Próximo contato (follow-up)<input type="date" class="l-prox" value="${esc(l.proximoContato || '')}"></label>
           </div>
@@ -2399,6 +2424,7 @@
       unidade: ($('.l-un', card).value || '').trim(),
       temp: card.dataset.temp || 'morno',
       estagio: card.dataset.est || 'novo',
+      origemComercial: $('.l-origem', card)?.value || '',
       primeiroContato: $('.l-prim', card).value || '',
       proximoContato: $('.l-prox', card).value || '',
       obs: $('.l-obs', card).value || '',
@@ -2533,7 +2559,7 @@
       const k = usuario + '|' + nome; if (seen.has(k)) return; seen.add(k);
       out.push({ usuario, nome, empresa: (empresa || '').trim(), tel: tel || '' });
     };
-    if (STORE.isAdmin()) {
+    if (podeSimularCompleto()) {
       (STORE.getUsuarios() || []).forEach((e) => { if (e.papel === 'admin') return; (e.corretores || []).forEach((c) => add(e.usuario, c.nome, e.nome, c.telefone)); });
     } else if (u.ehMaster) {
       (u.corretores || []).forEach((c) => add(u.usuario, c.nome, u.nome, c.telefone));
@@ -2595,8 +2621,9 @@
   }
   // integra ações do corretor ao CRM: cria/atualiza o cliente automaticamente (sem digitar de novo).
   // dedupe por nome (+ telefone quando houver); só AVANÇA o estágio (nunca rebaixa fechado/perdido).
-  async function crmRegistrar({ cliente, clienteTel, unidade, estagio, temp, forceTemp }) {
-    if (STORE.isAdmin()) return null;
+  async function crmRegistrar({ cliente, clienteTel, unidade, estagio, temp, forceTemp, autor }) {
+    const responsavel = window.ComercialStore?.podeAcessar() && autor;
+    if (STORE.isAdmin() && !responsavel) return null;
     const nome = (cliente || '').trim(); if (!nome) return null;
     const ordem = ['novo', 'contato', 'proposta', 'negociando', 'fechado', 'perdido'];
     const nrm = (s) => (s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' '); // ignora acento/espaço
@@ -2604,7 +2631,8 @@
     const tel = dig(clienteTel);
     try {
       // espelho LOCAL: instantâneo, sem lag do Blobs, já escopado no corretor ativo e funciona offline
-      const leads = STORE.getLeads();
+      const dono=responsavel||ator();
+      const leads = STORE.getLeads().filter(l => !window.ComercialStore?.podeAcessar() || (l.empresaUsuario===dono.usuario && nrm(l.corretorNome)===nrm(dono.nome)));
       // candidatos = mesmo nome e ATIVOS; fechado/perdido nunca são mexidos (cliente que volta vira lead NOVO)
       const cand = leads.filter((l) => nrm(l.cliente) === nrm(nome) && !['fechado', 'perdido'].includes(l.estagio));
       // com telefone: só casa MESMO telefone (não colapsa homônimos distintos); sem telefone: casa por nome
@@ -2615,7 +2643,7 @@
         return { acao: 'atualizado', id: m.id };
       }
       const id = 'lead-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8);
-      STORE.salvarLead({ id, cliente: nome, clienteTel: clienteTel || '', unidade: unidade || '', estagio, temp: temp || 'morno', primeiroContato: hoje() });
+      STORE.salvarLead({ id, ...(responsavel?{empresaUsuario:dono.usuario,empresaNome:dono.empresa||'',corretorNome:dono.nome,corretorTel:dono.telefone||'',...(dono.corretorId?{corretorId:dono.corretorId}:{})}:{}), cliente: nome, clienteTel: clienteTel || '', unidade: unidade || '', estagio, temp: temp || 'morno', primeiroContato: hoje() });
       return { acao: 'novo', id };
     } catch (e) { return null; }
   }
@@ -2674,7 +2702,7 @@
   // HISTÓRICO DA EQUIPE (master da empresa): as propostas dos corretores dele. O servidor já escopa por empresa+master.
   const histEq = { corretor: '' };
   async function vHistoricoEquipe() {
-    if (STORE.isAdmin()) { location.hash = '#/admin/historico'; render(); return; }
+    if (podeSimularCompleto()) { location.hash = '#/admin/historico'; render(); return; }
     if (!(STORE.getUser() || {}).ehMaster) { toast('Só o master vê o histórico da equipe.', true); location.hash = '#/home'; return; }
     const pintar = () => {
       const todas = STORE.getPropostas().slice();
@@ -2725,7 +2753,7 @@
   }
 
   async function vClientes() {
-    if (STORE.isAdmin()) { location.hash = '#/admin/clientes' + (clienteFiltroAtual() ? '?cliente=' + encodeURIComponent(clienteFiltroAtual()) : ''); render(); return; }
+    if (podeSimularCompleto()) { location.hash = '#/admin/clientes' + (clienteFiltroAtual() ? '?cliente=' + encodeURIComponent(clienteFiltroAtual()) : ''); render(); return; }
     const ehMaster = !!(STORE.getUser() || {}).ehMaster;
     app().innerHTML = `
       <div class="crm">
@@ -2791,6 +2819,8 @@
   }
 
   // ---------- ADMIN ----------
+  const podeSimularCompleto = () => STORE.isAdmin() || !!STORE.ehCoordenador?.();
+
   function vAdmin(tab) {
     if (!STORE.podeVerPainel()) { location.hash = '#/home'; return; }
     const soDomo = !STORE.isAdmin(); // domo: painel restrito (vê tudo + muda vendedor; SEM config/preços/imobiliárias)
@@ -2803,7 +2833,7 @@
         ${tab==='painel'?'':(window.DiamondVisual?.heading(tab,tabs.find(([id])=>id===tab)[1],({vendas:'Consulte compradores e a situação de cada unidade.',historico:'Condições originais, documentos e histórico de propostas.',clientes:'Cadastros, atendimento e próximos contatos.',negociacoes:'Decisões e próximos passos da equipe Domo.',envios:'Documentos compartilhados e acompanhamento dos retornos.',reservas:'Pedidos, prazos e decisões de reserva.',vagas:'Disponibilidade e vínculos das vagas de garagem.',corretores:'Imobiliárias, responsáveis e acessos da equipe.',unidades:'Tabela comercial, disponibilidade e informações das unidades.',predio:'Fotos, plantas e apresentação do empreendimento.',config:'Condições comerciais e preferências do sistema.',saude:'Sincronização e disponibilidade dos serviços.'})[tab]||'Gestão Diamond','<a class="btn-mini" href="#/admin/painel">Voltar ao painel</a>')||'')}
         <div id="aba-corpo"></div>
       </div>`;
-    ({ painel: () => window.DiamondGestao.render({compradorVenda}), unidades: aUnidades, predio: aPredio, config: aConfig, corretores: aCorretores, clientes: aClientes, historico: aHistorico, envios: aEnvios, negociacoes: () => window.DiamondNegociacoes.render(), saude: aSaude, vendas: aVendas, reservas: () => window.DiamondReservas.render(), vagas: aVagas }[tab] || (soDomo ? aVendas : aUnidades))();
+    ({ painel: () => abrirRecursos('painel', () => window.DiamondGestao.render({compradorVenda})), unidades: aUnidades, predio: aPredio, config: aConfig, corretores: aCorretores, clientes: aClientes, historico: aHistorico, envios: aEnvios, negociacoes: () => window.DiamondNegociacoes.render(), saude: aSaude, vendas: aVendas, reservas: () => window.DiamondReservas.render(), vagas: aVagas }[tab] || (soDomo ? aVendas : aUnidades))();
     // sair da aba (outra aba ou "← espelho") com edição pendente → confirma antes de perder
     $$('.admin .aba, .admin .volta').forEach((a) => a.addEventListener('click', (e) => {
       if (_sujo && !confirm('Você tem alterações não salvas nesta aba. Sair sem salvar?')) e.preventDefault();
@@ -2846,6 +2876,7 @@
             <td class="td-salvar"><button class="btn-mini e-salvar">salvar</button></td>
           </tr>`).join('')}</tbody>
       </table></div>`;
+    window.DiamondRede?.preencherVendas(catalogo,$$('.e-vendedor'),uns);
     window.DiamondPrecos.mount($('#precos-tabela'), {
       temEdicao: () => $$('.adm-un tbody tr').some(linhaDifere),
       marcarEdicao: () => { _sujo = true; },
@@ -2875,6 +2906,7 @@
           vendedorNome,
           vendedorEmpresa,
           ...(vendedorUsuario!==undefined?{vendedorUsuario}:{}),
+          vendedorId:status==='Disponível'?'':vendedor?.corretorId||'',
         });
         tr.dataset.status = status; // mantém o filtro de status coerente sem re-render
         recalcSujo(); // salvou esta linha; só libera o re-render se NENHUMA outra linha estiver com edição pendente
@@ -2895,7 +2927,7 @@
       return (parseFloat($('.e-preco', tr).value) || 0) !== (u.precoBase || 0)
         || desc10((parseFloat($('.e-desc', tr).value) || 0) / 100) !== desc10(u.desconto || 0) // compara arredondado (senão dado antigo com mais casas trava _sujo p/ sempre)
         || status !== (u.status || 'Disponível')
-        || catalogo.chave(vNome,vEmp,vNome?vendedor?.empresaUsuario:'') !== catalogo.chave(u.vendedorNome,u.vendedorEmpresa,u.vendedorUsuario);
+        || (vendedor?.corretorId || u.vendedorId ? (vendedor?.corretorId || '') !== (u.vendedorId || '') : catalogo.chave(vNome,vEmp,vNome?vendedor?.empresaUsuario:'') !== catalogo.chave(u.vendedorNome,u.vendedorEmpresa,u.vendedorUsuario));
     };
     const recalcSujo = () => { _sujo = linhas.some(linhaDifere); }; // mantém _sujo=true se OUTRA linha ainda tem edição
     const contarUn = () => { const vis = linhas.filter((t) => t.style.display !== 'none').length; const c = $('#un-cont'); if (c) c.textContent = vis + ' de ' + linhas.length + ' unidades'; };
@@ -3086,6 +3118,7 @@
         filtrarV(); pintaChips();
       };
     });
+    window.DiamondRede?.preencherVendas(catalogo,$$('.v-vend'),uns);
     const queryVendas=new URLSearchParams(location.hash.split('?')[1]||'');
     if(['Disponível','Reservado','Vendido'].includes(queryVendas.get('status')))$('#v-status').value=queryVendas.get('status');
     $('#v-busca').value=queryVendas.get('busca')||'';filtrarV();
@@ -3097,7 +3130,7 @@
       const vendedor=catalogo.lista.find(v=>v.chave===$('.v-vend',tr).value);
       const vEmp=st==='Disponível'?'':vendedor?.empresa||'';
       const vNome=st==='Disponível'?'':vendedor?.nome||'';
-      return st !== (u.status || 'Disponível') || catalogo.chave(vNome,vEmp,vNome?vendedor?.empresaUsuario:'') !== catalogo.chave(u.vendedorNome,u.vendedorEmpresa,u.vendedorUsuario);
+      return st !== (u.status || 'Disponível') || (vendedor?.corretorId || u.vendedorId ? (vendedor?.corretorId || '') !== (u.vendedorId || '') : catalogo.chave(vNome,vEmp,vNome?vendedor?.empresaUsuario:'') !== catalogo.chave(u.vendedorNome,u.vendedorEmpresa,u.vendedorUsuario));
     };
     // salvar UMA linha não pode zerar o aviso das OUTRAS que ainda têm edição aberta
     const vRecalcSujo = () => {
@@ -3124,7 +3157,7 @@
           btn.disabled=false;btn.textContent=t;
           window.DiamondReservas.abrir(tr.dataset.id,tr.dataset.status==='Reservado'?(st==='Vendido'?'vender':st==='Disponível'?'cancelar':'prorrogar'):'reservar',STORE.getReservas().find(r=>r.unidadeId===tr.dataset.id));return;
         }
-        try { await STORE.setVendedor(tr.dataset.un, st, vNome, vEmp, vendedorUsuario); tr.dataset.status = st; $('.td-comprador', tr).innerHTML = clienteVendaHTML(STORE.getUnidades().find(u => String(u.id) === tr.dataset.id) || {id:tr.dataset.id,unidade:tr.dataset.un,status:st}); wireCliente(tr); vRecalcSujo(); toast('Salvo ✓'); btn.textContent = '✓ salvo'; if(!_sujo){const q=$('#v-busca').value,f=$('#v-status').value;aVendas();$('#v-busca').value=q;$('#v-status').value=f;$('#v-busca').dispatchEvent(new Event('input'));$('#v-status').dispatchEvent(new Event('change'));} }
+        try { await STORE.setVendedor(tr.dataset.un, st, vNome, vEmp, vendedorUsuario, st==='Disponível'?'':vendedor?.corretorId||''); tr.dataset.status = st; $('.td-comprador', tr).innerHTML = clienteVendaHTML(STORE.getUnidades().find(u => String(u.id) === tr.dataset.id) || {id:tr.dataset.id,unidade:tr.dataset.un,status:st}); wireCliente(tr); vRecalcSujo(); toast('Salvo ✓'); btn.textContent = '✓ salvo'; if(!_sujo){const q=$('#v-busca').value,f=$('#v-status').value;aVendas();$('#v-busca').value=q;$('#v-status').value=f;$('#v-busca').dispatchEvent(new Event('input'));$('#v-status').dispatchEvent(new Event('change'));} }
         catch (err) { toast(err.message, true); btn.textContent = t; }
         finally { btn.disabled = false; setTimeout(() => { if (btn.textContent === '✓ salvo') btn.textContent = 'salvar'; }, 1500); }
       };
@@ -3156,7 +3189,6 @@
     // confirmar a gravação.
     $('#v-baixar').onclick = async (e) => {
       const b = e.currentTarget; if (b.disabled) return;
-      if (!window.jspdf || !window.jspdf.jsPDF) { toast('O gerador de PDF não carregou (sem internet?). Recarregue a página e tente de novo.', true); return; }
       const cfgAgora = STORE.getCfg() || {};
       const todas = STORE.getUnidades().slice().sort((a, z) => String(a.unidade).padStart(5, '0') < String(z.unidade).padStart(5, '0') ? -1 : 1);
       const stf = ($('#v-status') || {}).value || '';
@@ -3310,11 +3342,22 @@
 
   function aConfig() {
     const cfg = STORE.getCfg() || {};
+    const contas = STORE.getUsuarios().filter(u => u.papel === 'corretor' && u.usuario !== 'domo')
+      .sort((a,b) => String(a.nome || a.usuario).localeCompare(String(b.nome || b.usuario), 'pt-BR'));
     const f = (v, m = 100) => ((v || 0) * m);
     const parcelasStr = PLANO.opcoesParcelasProposta(cfg).join(', ');
     const entOptsStr = (Array.isArray(cfg.planoEntradaOpcoes) && cfg.planoEntradaOpcoes.length ? cfg.planoEntradaOpcoes : [10, 20, 30]).join(', ');
     const finOptsStr = (Array.isArray(cfg.planoFinalOpcoes) && cfg.planoFinalOpcoes.length ? cfg.planoFinalOpcoes : [30, 40, 50]).join(', ');
     $('#aba-corpo').innerHTML = `
+      <fieldset class="cfg-grupo">
+        <legend>Acesso à coordenação comercial</legend>
+        <p class="nota">Atribua o perfil a uma conta individual. A senha do responsável libera a operação do Diamond e a Gestão Comercial. Configurações continuam exclusivas do administrador.</p>
+        <div class="form">
+          <label>Conta<select id="coord-conta"><option value="">Selecione a conta</option>${contas.map(u => `<option value="${esc(u.usuario)}">${esc(u.nome || u.usuario)} · ${esc(u.usuario)}</option>`).join('')}</select></label>
+          <label class="uni-toggle"><input type="checkbox" id="coord-ativo" disabled> Coordenador comercial</label>
+          <button class="btn" id="coord-salvar" disabled>Salvar acesso</button>
+        </div>
+      </fieldset>
       <h3>Plano de pagamento <span class="nota" style="font-weight:400">— o corretor MONTA escolhendo entre estas opções</span></h3>
       <div class="form form-cfg">
         <label>Entrada — opções (%)<input id="k-pentopts" value="${esc(entOptsStr)}" placeholder="10, 20, 30"><span class="nota">o corretor escolhe · separe por vírgula</span></label>
@@ -3367,6 +3410,25 @@
         <label>Nova senha<input id="k-senha" type="password" placeholder="mínimo 6 caracteres"></label>
         <button class="btn" id="k-senhabtn">Trocar senha</button>
       </div>`;
+    const contaCoord = $('#coord-conta'), ativoCoord = $('#coord-ativo'), salvarCoord = $('#coord-salvar');
+    contaCoord.onchange = () => {
+      const conta = contas.find(u => u.usuario === contaCoord.value);
+      ativoCoord.disabled = !conta;
+      ativoCoord.checked = !!conta?.coordenadorComercial;
+      salvarCoord.disabled = !conta;
+    };
+    salvarCoord.onclick = async () => {
+      const conta = contas.find(u => u.usuario === contaCoord.value);
+      if (!conta) return;
+      contaCoord.disabled = ativoCoord.disabled = salvarCoord.disabled = true;
+      try {
+        const r = await STORE.api('perfilCoordenador', { usuario: conta.usuario, ativo: ativoCoord.checked });
+        conta.coordenadorComercial = r.coordenadorComercial;
+        toast('Acesso atualizado.');
+        await STORE.pull();
+      } catch (e) { toast(e.message, true); }
+      finally { contaCoord.disabled = false; contaCoord.onchange(); }
+    };
     $('#k-salvar').onclick = () => {
       const pparc = ($('#k-pparc').value || '').split(/[,\s]+/).map((x) => parseInt(x, 10))
         .filter((n) => n >= 1 && n <= 120).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
@@ -3413,6 +3475,11 @@
   }
 
   function aCorretores() {
+    if (STORE.ehCoordenador?.() && !STORE.ehDomo() && !STORE.isAdmin()) {
+      $('#aba-corpo').innerHTML='<div id="rede-comercial"></div>';
+      window.DiamondRede.render($('#rede-comercial'));
+      return;
+    }
     // O domo (super) usa esta MESMA tela, mas enxuta: cria e gerencia
     // corretores/imobiliárias, sem a seção de administradores nem a de modo
     // apresentação — que continuam só para o admin. O servidor também barra.
@@ -3422,7 +3489,7 @@
     // em rajada (janela de 8s), pra não entrar em laço de re-render.
     if (Date.now() - (aCorretores._lastPull || 0) > 8000 && !_sujo) {
       aCorretores._lastPull = Date.now();
-      STORE.pull().finally(() => { if (location.hash === '#/admin/corretores' && !_sujo) aCorretores(); });
+      STORE.pull().finally(() => { if (location.hash === '#/admin/corretores' && !_sujo && !$('#rede-comercial form')) aCorretores(); });
     }
     const soDomo = !STORE.isAdmin();
     const usuarios = STORE.getUsuarios();
@@ -3444,7 +3511,7 @@
     const filtroCor = aCorretores.filtro || {busca: '', estado: 'todas'};
     aCorretores.filtro = filtroCor;
     $('#aba-corpo').innerHTML = `
-      <section class="gestao-corretores" aria-label="Gestão de imobiliárias e corretores">
+      <div id="rede-comercial"></div><section class="gestao-corretores" aria-label="Gestão de imobiliárias e corretores">
       <div class="cor-gestao-top"><div><span class="cor-eyebrow">REDE DE VENDAS</span><h2>Equipes conectadas. Gestão em dia.</h2><p>Encontre sua imobiliária, organize os corretores e acompanhe os acessos.</p></div><button type="button" class="btn-lime" id="cor-nova">＋ Nova empresa</button></div>
       <div class="cor-resumo" aria-label="Resumo da rede">
         <button type="button" data-cor-filtro="todas">${uiIcon('building')}<span>Empresas</span><strong>${empresas.length}</strong><small>Ver toda a rede</small></button>
@@ -3560,6 +3627,7 @@
         </tbody></table></div>
       <div class="nota">Desmarcar <b>Ativo</b> revoga o acesso na hora. O que esse login enxerga se ajusta em <b>ADM → Config → Modo apresentação</b>.</div>`}</section>`;
 
+    window.DiamondRede?.render($('#rede-comercial'));
     const normalizarBusca = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const filtrarRede = () => {
       const busca = normalizarBusca(filtroCor.busca);
@@ -4040,7 +4108,7 @@
 
   // ---------- roteador ----------
   // ===== SCP (Sociedade em Conta de Participação) — aba exclusiva do cadastro da Domo =====
-  const ehLoginDomo = () => (STORE.getUser() || {}).usuario === 'domo';
+  const ehLoginDomo = () => (STORE.getUser() || {}).usuario === 'domo' || STORE.ehCoordenador?.();
   let _scp = { unidadeId: '', descPct: '', p12: false, nParc: '12', p2412: false, nFix: '12', nCor: '12', corr: '', cliente: '', tel: '' };
   const scpNum = (v) => parseFloat(String(v ?? '').trim().replace(',', '.'));
   // quantidade de parcelas: inteiro de 1 a 240, senão null — e null TRAVA o envio.
@@ -4084,11 +4152,11 @@
     if(!s.nParc&&!s.nTot)itens.push({rotulo:'À vista',valor:fmt(s.valor,2)});
     return {
       resumoEnvio:{modalidade:'SCP',validade:STORE.ymdLocal(validade),itens},
-      id: 'p-scp-' + u.unidade + '-' + normalizado + (opcoes.quartos===2?'-2q':''),
+      id: 'p-scp-' + u.unidade + '-' + normalizado + (opcoes.quartos===2?'-2q':'') + (usr.corretorId ? '-'+usr.corretorId : ''),
       ...dq,
       unidadeId: u.id, unidade: u.unidade, area: u.area, vaga: opcoes.vaga || null,
       cliente: nome, clienteTel: String(opcoes.tel || '').trim(),
-      corretor: usr.nome, corretorUsuario: usr.usuario, corretorTel: usr.telefone || '', corretorPapel: usr.papel, corretorEmpresa: usr.empresa || '',
+      ...autoriaProposta(usr),
       neg: s.valor, forma: 'scp', formaLabel: 'SCP',
       inp: { forma: 'scp', quartos:opcoes.quartos, descPct: s.descPct, p12: !!opcoes.p12, nParc: s.nParc, p2412: !!opcoes.p2412, nFix: s.nFix, nCor: s.nCor, corr: opcoes.corr },
       criadoEm: new Date().toISOString(),
@@ -4142,6 +4210,7 @@
               </select>
             </label>
           </div>
+          ${u && window.ComercialStore?.podeAcessar() ? '<label>Corretor da proposta<select id="scp-corretor"></select></label>' : ''}
           ${u ? quartosHTML(u,_scp.quartos)+plantaHTML(u,cfg,_scp.quartos)+vagaHTML('scp-vaga', _scp) : ''}
           <div class="scp-box">
             <label class="scp-corr scp-desc">Desconto <small>sobre o valor de tabela</small> <span><input type="number" id="scp-desc" min="0" max="100" step="0.01" inputmode="decimal" value="${esc(_scp.descPct)}" placeholder="0"> %</span></label>
@@ -4161,6 +4230,7 @@
         </div>
       </div>`;
     if(u){wireVaga('scp-vaga', _scp);ativarFotos();ligarQuartos(q=>{_scp.quartos=q;vScp();});}
+    seletorRede('scp-corretor',_scp);
     $('#scp-unidade').onchange = (e) => { _scp.unidadeId = e.target.value; _scp.vaga=null; vScp(); };
     const reScp = () => { const r = $('#scp-res'); if (r) r.innerHTML = scpResumoHTML(base, _scp, cfg); };
     $('#scp-desc').oninput = (e) => { _scp.descPct = e.target.value; reScp(); };
@@ -4177,9 +4247,9 @@
     const validaScp = () => { if (!u) { toast('Escolha a unidade primeiro.', true); return false; } const sc = scpCalcular(base, _scp, cfg); if (!sc.marcado) { toast('Preencha ao menos uma opção.', true); return false; } if (sc.erro) { toast(sc.erro, true); return false; } return true; };
     // registra a proposta SCP no Histórico (salvarProposta) E no CRM (crmRegistrar) — só se houver nome do cliente
     const registrarScp = async (proposta) => {
-      const p = proposta || scpProposta(u, base, _scp, cfg, ator());
+      const p = proposta || scpProposta(u, base, _scp, cfg, window.ComercialStore?.podeAcessar() && _scp.autor || ator());
       if (!p.cliente) return null;
-      const cr = await crmRegistrar({ cliente: p.cliente, clienteTel: p.clienteTel, unidade: u.unidade, estagio: 'proposta' });
+      const cr = await crmRegistrar({ autor: _scp.autor, cliente: p.cliente, clienteTel: p.clienteTel, unidade: u.unidade, estagio: 'proposta' });
       STORE.salvarProposta({ ...p, ...(cr && cr.id ? {leadId: cr.id} : {}) });
       return cr;
     };
@@ -4189,7 +4259,7 @@
       if(!await conferirVaga(opcoes))return;
       if(!opcoes.cliente.trim()){toast('Preencha o nome do cliente para salvar o PDF no CRM.',true);return;}
       const btn = $('#scp-pdf'); btn.disabled = true; const t = btn.textContent; btn.textContent = 'gerando…';
-      try { const { doc, nome } = await gerarPdfScp(u, base, opcoes, cfg, ator(), opcoes.cliente.trim(), opcoes.tel.trim()); const p=scpProposta(u,base,opcoes,cfg,ator());const cr=await registrarScp(p);if(cr?.id)p.leadId=cr.id;await baixarPropostaArquivada(doc,nome,p);toast('PDF salvo no CRM e baixado ✓'); }
+      try { const usr = window.ComercialStore?.podeAcessar() && opcoes.autor || ator(); const { doc, nome } = await gerarPdfScp(u, base, opcoes, cfg, usr, opcoes.cliente.trim(), opcoes.tel.trim()); const p=scpProposta(u,base,opcoes,cfg,usr);const cr=await registrarScp(p);if(cr?.id)p.leadId=cr.id;await baixarPropostaArquivada(doc,nome,p);toast('PDF salvo no CRM e baixado ✓'); }
       catch (e) { toast('Erro ao gerar o PDF: ' + e.message, true); }
       finally { btn.disabled = false; btn.textContent = t; }
     };
@@ -4203,7 +4273,7 @@
       const win = window.open('about:blank', '_blank'); // pré-abre no clique (evita bloqueio de popup)
       const btn = $('#scp-whats'); btn.disabled = true; const t = btn.textContent; btn.textContent = 'gerando…';
       try {
-        const usr = ator();
+        const usr = window.ComercialStore?.podeAcessar() && _scp.autor || ator();
         const { doc } = await gerarPdfScp(u, base, opcoes, cfg, usr, opcoes.cliente.trim(), opcoes.tel.trim());
         const proposta = scpProposta(u, base, opcoes, cfg, usr);
         const cr = await registrarScp(proposta); // Histórico + CRM compartilham o mesmo identificador
@@ -4352,6 +4422,27 @@
     };
   }
 
+  async function abrirRecursos(grupo, abrir) {
+    const rota = location.hash;
+    if (!window.DiamondAssets) return abrir();
+    const alvo = grupo === 'painel' ? document.querySelector('#aba-corpo') || app() : app();
+    const aviso = document.createElement('p');
+    aviso.setAttribute('role','status');
+    aviso.textContent = 'Carregando…';
+    alvo.appendChild(aviso);
+    try {
+      await window.DiamondAssets.grupo(grupo);
+      if (location.hash === rota && aviso.isConnected) { aviso.remove(); await abrir(); }
+    } catch (err) {
+      if (location.hash !== rota || !alvo.isConnected) return;
+      aviso.remove();
+      const retry = document.createElement('button');
+      retry.textContent = 'Tentar novamente';
+      retry.onclick = render;
+      alvo.replaceChildren(document.createTextNode(err.message + ' '), retry);
+    }
+  }
+
   function render() {
     _painelEquipe = false; // qualquer render de rota sai do painel de equipe (fora de rota)
     _sujo = false; // navegação explícita = a pessoa saiu da edição
@@ -4373,7 +4464,7 @@
       // login único de corretor: entrou mas ainda não clicou no nome → seletor geral
       if (_u._universal && !(_u.corretorAtivo && _u.corretorAtivo.nome)) { vEscolherCorretorUniversal(); return; }
       // master de 1º acesso: explica as 2 senhas e cria a da equipe antes de qualquer coisa
-      if (_u.ehMaster && !_u.temSenhaEquipe) { vPrimeiroAcessoMaster(); return; }
+      if (_u.ehMaster && !_u.temSenhaEquipe && !STORE.ehCoordenador?.()) { vPrimeiroAcessoMaster(); return; }
       const _cors = (_u.corretores || []).filter((c) => (c.nome || '').trim());
       if (_u.ehMaster) {
         // entrou com a senha do master → ele É o 1º corretor (responsável); não passa pelo seletor
@@ -4385,6 +4476,12 @@
       } else if (_cors.length > 1 && !(_u.corretorAtivo && _u.corretorAtivo.nome)) {
         vEscolherCorretor(); return; // equipe: escolhe quem está acessando (entre os NÃO-master)
       }
+    }
+    if (h.split('?')[0] === '#/comercial') {
+      if (!window.ComercialStore?.podeAcessar()) { app().replaceChildren(); location.hash = '#/home'; return; }
+      app().replaceChildren();
+      abrirRecursos('comercial', () => window.DiamondComercial.render(app(), toast));
+      return;
     }
     if (h === '#/predio') { vPredio(); return; }
     if (h.split('?')[0] === '#/clientes') { vClientes(); return; }
@@ -4404,7 +4501,7 @@
       const uid = decodeURIComponent(mSim[1]);
       const params = new URLSearchParams(mSim[2] || '');
       if (params.get('p')) { vProposta(params.get('p')); return; }
-      if (STORE.isAdmin()) vSim(uid, params.get('editar'));
+      if (podeSimularCompleto()) vSim(uid, params.get('editar'));
       else vUnidade(uid); // corretor: tela estática (sem cálculo de venda)
       return;
     }
@@ -4415,7 +4512,7 @@
 
   // A mudança de disponibilidade tem prioridade sobre foco, edição e diálogos.
   function bloquearSimuladorIndisponivel() {
-    if (STORE.isAdmin()) return false;
+    if (STORE.isAdmin() || STORE.ehCoordenador?.()) return false;
     const rota = location.hash.match(/^#\/sim\/([^?]+)/);
     if (!rota) return false;
     let id; try { id = decodeURIComponent(rota[1]); } catch (_) { return false; }
@@ -4436,6 +4533,15 @@
   }
 
   window.addEventListener('hashchange', () => { sim=null; render(); window.scrollTo(0, 0); });
+  window.addEventListener('diamond:acesso-comercial', () => {
+    document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+    sim = null;
+    _uniDraft = {};
+    _simCorretorKey = '';
+    _crm = { resumo: '', lista: '', admin: false, filtro: null };
+    app().replaceChildren();
+    render();
+  });
   document.addEventListener('click', (e) => {
     if (!_sujo || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const a = e.target.closest && e.target.closest('a[href^="#/"]');
@@ -4450,8 +4556,8 @@
   STORE.iniciar(() => {
     if (bloquearSimuladorIndisponivel()) return;
     const h = location.hash;
-    if (_sujo) return; // há edição não salva na tela (ex.: vendedor/preço escolhidos, card do CRM em digitação) — não re-renderiza
-    if (h.startsWith('#/admin/painel') || document.querySelector('dialog[open]')) return;
+    if (_sujo || $('#rede-comercial form')) return; // há edição não salva na tela (ex.: vendedor/preço escolhidos, card do CRM em digitação) — não re-renderiza
+    if ((h.startsWith('#/comercial') && window.ComercialStore?.podeAcessar()) || h.startsWith('#/admin/painel') || document.querySelector('dialog[open]')) return;
     if (_painelEquipe || (h.startsWith('#/sim/') && $('#s-cliente')) || document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return; // não destruir digitação; permite carregar uma proposta aberta antes dos dados
     render();
   });

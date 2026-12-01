@@ -1,3 +1,4 @@
+import { executarExperience } from './experience-api.mjs';
 import { executarCondicoes } from './condicoes-api.mjs';
 import { executarRecebimentos } from './recebimentos-api.mjs';
 import { executarPrevisaoCusto } from './previsao-custo-api.mjs';
@@ -61,6 +62,27 @@ function identidadeVendedor(unidade, anterior, solicitacao, usuarios) {
 }
 
 
+async function buscarCorretorComercial(id) {
+  if(typeof id!=='string' || !/^[A-Za-z0-9:_-]{1,180}$/.test(id))return null;
+  const p=await getStore('comercial').get(id,{type:'json'});
+  if(p?.tipo!=='corretor' || !p.nome || p.id!==id)return null;
+  return {corretorId:id,corretor:String(p.nome),corretorUsuario:p.empresaUsuario||'rede-'+id,corretorEmpresa:p.empresa||'Avulso',corretorTel:p.telefone||'',corretorPapel:'corretor'};
+}
+async function vendedorComercial(unidade,anterior,solicitacao,usuarios) {
+  const id=solicitacao.vendedorId;
+  if(unidade.status==='Disponível')return {...identidadeVendedor(unidade,anterior,solicitacao,usuarios),vendedorId:''};
+  if(anterior?.vendedorId && (id===anterior.vendedorId || (!Object.hasOwn(solicitacao,'vendedorId') && unidade.vendedorNome===anterior.vendedorNome && unidade.vendedorEmpresa===anterior.vendedorEmpresa))) {
+    return {vendedorId:anterior.vendedorId,vendedorNome:anterior.vendedorNome,vendedorEmpresa:anterior.vendedorEmpresa,vendedorUsuario:anterior.vendedorUsuario};
+  }
+  if(!id)return {...identidadeVendedor(unidade,anterior,solicitacao,usuarios),vendedorId:''};
+  const p=await buscarCorretorComercial(id);
+  return p ? {vendedorId:id,vendedorNome:p.corretor,vendedorEmpresa:p.corretorEmpresa,vendedorUsuario:p.corretorUsuario} : {erro:'O corretor selecionado não está no cadastro comercial.'};
+}
+function dataDeVenda(grava,anterior) {
+  if(grava.status==='Vendido' && anterior?.status!=='Vendido')grava.vendidoEm=now();
+  else if(grava.status==='Vendido' && anterior.vendidoEm)grava.vendidoEm=anterior.vendidoEm;
+  else delete grava.vendidoEm;
+}
 const DEFAULT_CFG = {
   dataTabela: '01/07/2026',
   versao: 'v1',
@@ -135,6 +157,12 @@ function ehMasterDe(usr) { return !!usr._ehMaster; }
 // "super": vê TUDO (todas as imobiliárias) e pode mudar o vendedor — admin OU o login da Domo (construtora).
 // NÃO dá acesso a config/preços/cadastro de imobiliárias (isso continua só do admin).
 function ehSuper(usr) { return !!usr && (usr.papel === 'admin' || usr.usuario === 'domo'); }
+function ehGestaoComercial(usr) {
+  return !!usr && !usr._viaUniversal && (ehSuper(usr) || usr.coordenadorComercial === true);
+}
+function ehGestaoOperacional(usr) { return ehSuper(usr) || usr?.coordenadorComercial === true; }
+const tiposComerciais = new Set(['contato','evento','parceiro','demanda','meta','origem','corretor','imobiliaria','envio','campanha','metrica']);
+
 // nomes que pertencem ao corretor ativo: o atual + os nomes ANTIGOS que apontam p/ ele (alias de rename).
 // Sem isso, renomear um corretor deixaria os leads/envios antigos dele órfãos e geraria duplicatas.
 function nomesDoCorretor(usr, como) {
@@ -149,27 +177,51 @@ function nomesDoCorretor(usr, como) {
   return s;
 }
 
-async function ensureSeed(stores) {
+// Uma instância da função atende vários pedidos do mesmo cliente de banco.
+// Compartilha apenas a conclusão do bootstrap; a autorização continua sendo lida em cada pedido.
+const bootstrapPorBanco = new WeakMap();
+function ensureSeed(stores) {
+  const anterior = bootstrapPorBanco.get(sb);
+  if (anterior && (anterior.pendente || anterior.validoAte > Date.now())) return anterior.promessa;
+  const estado = { pendente: true, validoAte: 0 };
+  estado.promessa = prepararDadosIniciais(stores).then(() => {
+    estado.pendente = false;
+    estado.validoAte = Date.now() + 60000;
+  }).catch(erro => {
+    if (bootstrapPorBanco.get(sb) === estado) bootstrapPorBanco.delete(sb);
+    throw erro;
+  });
+  bootstrapPorBanco.set(sb, estado);
+  return estado.promessa;
+}
+
+async function prepararDadosIniciais(stores) {
   const { unidades, cfg } = stores;
-  const usuarios = await getUsuarios(cfg);
-  if (!usuarios) {
-    await cfg.setJSON('usuarios', [{
-      usuario: 'leonardo', hash: sha('domo2026'), nome: 'Leonardo', telefone: '',
-      papel: 'admin', ativo: true, criadoEm: now(),
-    }]);
+  const [usuarios,cfgAtual,temUnidades] = await Promise.all([
+    cfg.get('usuarios', {type:'json'}), cfg.get('cfg', {type:'json'}), unidades.temRegistros(),
+  ]);
+  if (usuarios === null || (Array.isArray(usuarios) && usuarios.length === 0)) {
+    const usuario = (Deno.env.get('DMD_BOOTSTRAP_ADMIN_LOGIN') || '').trim().toLowerCase();
+    const hash = (Deno.env.get('DMD_BOOTSTRAP_ADMIN_HASH') || '').trim();
+    if (!/^[a-z0-9][a-z0-9._-]{0,79}$/.test(usuario) || ['corretor','domo'].includes(usuario) ||
+        !/^s2\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(hash)) {
+      throw new Error('BOOTSTRAP_ADMIN_PENDENTE');
+    }
+    // A comparação atômica preserva inclusive contas criadas por outra instância desde a leitura.
+    await cfg.setJSON('usuarios', [{usuario, hash, nome: 'Administrador', telefone: '',
+      papel: 'admin', ativo: true, criadoEm: now()}]);
   }
-  const cfgAtual = await cfg.get('cfg', { type: 'json' });
-  if (!cfgAtual) await cfg.setJSON('cfg', { ...DEFAULT_CFG, atualizadoEm: now() });
-  const { blobs } = await unidades.list();
-  if (!blobs.length) {
-    for (const u of SEED) {
+  if (!cfgAtual) await cfg.insertJSON('cfg', { ...DEFAULT_CFG, atualizadoEm: now() });
+  if (!temUnidades && SEED.length) {
+    const registros = SEED.map(u => {
       const id = 'u-' + String(u.unidade);
-      await unidades.setJSON(id, {
+      return {
         id, unidade: String(u.unidade), andar: u.andar, area: u.area,
         precoBase: u.precoBase || 0, desconto: 0, status: u.status || 'Disponível',
         fotoId: null, obs: '', atualizadoEm: now(), atualizadoPor: 'seed',
-      });
-    }
+      };
+    });
+    await unidades.inserirIniciais(registros);
   }
 }
 
@@ -198,9 +250,9 @@ async function validarUsuario(cfgStore, auth, precisaAdmin, permitirCliente) {
     const cfg = (await cfgStore.get('cfg', { type: 'json' })) || {};
     if (cfg.corretorGeralHash && confereSenha(auth.senhaHash, cfg.corretorGeralHash).ok) { ehEquipe = true; viaUniversal = true; }
   }
-  if (!ehMaster && !ehEquipe) return null;
+  if ((!ehMaster && !ehEquipe) || (u.papel === 'admin' && !ehMaster)) return null;
   if (precisaAdmin && u.papel !== 'admin') return null;
-  return { ...u, _ehMaster: ehMaster, _viaUniversal: viaUniversal };
+  return { ...u, coordenadorComercial: u.papel === 'corretor' && ehMaster && u.coordenadorComercial === true, _ehMaster: ehMaster, _viaUniversal: viaUniversal };
 }
 
 function keyset(keys, after) {
@@ -243,9 +295,48 @@ export const handler = async (event) => {
     vendas_recebimentos: getStore('vendas_recebimentos'),
     previsao_custo: getStore('previsao_custo'),
     previsao_custo_operacoes: getStore('previsao_custo_operacoes'),
+    comercial: getStore('comercial'),
+    experience_ciclos: getStore('experience_ciclos'),
   };
 
   try {
+    if (action === 'gestaoComercial' || action === 'experience') {
+      const usr = await validarUsuario(stores.cfg, body.auth, false);
+      if (!ehGestaoComercial(usr)) return json(403, { erro: 'Acesso restrito à gestão comercial.' });
+      if (action === 'experience') {
+        const r = await executarExperience(body, usr, { sb, getStore });
+        return json(r.status, r.data);
+      }
+      if (body.operacao === 'listar') {
+        const { tipo = null, depois = '', semFotos = false } = body;
+        if ((tipo !== null && !tiposComerciais.has(tipo)) || typeof depois !== 'string' || depois.length > 180) return json(400, { erro: 'Filtro comercial inválido.' });
+        const {data, error} = await sb.rpc('dmd_comercial_pagina', {p_depois: depois, p_tipo: tipo, p_sem_fotos: semFotos === true});
+        if (error || !Array.isArray(data)) return json(500, {erro: 'Não foi possível carregar os registros comerciais.'});
+        return json(200, { registros: data.slice(0,50).map(r => r.registro), proximo: data.length > 50 ? data[49].chave : null });
+      }
+      if (body.operacao !== 'salvar') return json(400, { erro: 'Operação comercial desconhecida.' });
+      const registro = body.registro;
+      if (!registro || !tiposComerciais.has(registro.tipo) || !/^[A-Za-z0-9:_-]{1,180}$/.test(registro.id || '') ||
+          Buffer.byteLength(JSON.stringify(registro), 'utf8') > 196608) return json(400, { erro: 'Registro comercial inválido.' });
+      const versao = registro._versao ?? 0;
+      if (!Number.isSafeInteger(versao) || versao < 0 || versao > 2147483646) return json(400, { erro: 'Versão inválida.' });
+      const { data, error } = await sb.rpc('dmd_comercial_salvar', { p_id:registro.id, p_versao:versao, p_dados:registro, p_autor:usr.usuario });
+      if (error?.message?.includes('COMERCIAL_CONFLITO')) return json(409, { erro: 'Este registro mudou. Atualize antes de salvar novamente.' });
+      if (error || !data) return json(500, { erro: 'Não foi possível salvar o registro comercial.' });
+      return json(200, { registro: data });
+    }
+    if (action === 'perfilCoordenador') {
+      const adm = await validarUsuario(stores.cfg, body.auth, true);
+      if (!adm?._ehMaster) return json(403, { erro: 'Somente o administrador pode atribuir este perfil.' });
+      const usuarios = (await getUsuarios(stores.cfg)) || [];
+      const alvo = usuarios.find(u => u.usuario === body.usuario);
+      if (!alvo || alvo.usuario === 'domo' || alvo.papel !== 'corretor' || typeof body.ativo !== 'boolean') {
+        return json(400, { erro: 'Selecione uma conta de corretor para configurar.' });
+      }
+      alvo.coordenadorComercial = body.ativo;
+      await stores.cfg.setJSON('usuarios', usuarios);
+      return json(200, { ok: true, coordenadorComercial: alvo.coordenadorComercial });
+    }
     if (action === 'disponibilidadeAoVivo') {
       const usr = await validarUsuario(stores.cfg, body.auth, false, true);
       return usr ? json(200, {ok:true}) : json(403, {erro:'sessão inválida'});
@@ -271,13 +362,13 @@ export const handler = async (event) => {
       return json(r.status,r.data);
     }
     if (['precosPrevia', 'precosAplicar', 'precosHistorico'].includes(action)) {
-      const adm = await validarUsuario(stores.cfg, body.auth, true);
-      if (!adm) return json(403, { erro: 'apenas administrador' });
+      const adm = await validarUsuario(stores.cfg, body.auth, action !== 'precosHistorico');
+      if (!adm || (adm.papel !== 'admin' && !adm.coordenadorComercial)) return json(403, { erro: 'Acesso restrito à gestão da tabela.' });
       return await executarPrecos(body, adm, json);
     }
     if(action === 'vagas') {
       const usr=await validarUsuario(stores.cfg,body.auth,false);
-      if(!usr || (body.operacao !== 'paraProposta' && !ehSuper(usr)))return json(403,{erro:'Acesso restrito à gestão Diamond.'});
+      if(!usr || (body.operacao !== 'paraProposta' && !ehGestaoOperacional(usr)))return json(403,{erro:'Acesso restrito à gestão Diamond.'});
       return await executarVagas(body,usr,json);
     }
     // ---------- básicos ----------
@@ -324,16 +415,13 @@ export const handler = async (event) => {
         elenco.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
         return json(200, { ok: true, universal: true, elenco });
       }
-      // LOGIN É SOMENTE-LEITURA (de propósito): NÃO migra hash aqui. O blob 'usuarios' não tem CAS e tem lag —
-      // se o login escrevesse, a onda de logins pós-deploy poderia sobrescrever uma troca de senha concorrente e
-      // TRAVAR o usuário com a senha nova (revisão adversarial confirmou, gravidade ALTA). O formato legado é aceito
-      // para sempre por confereSenha; a migração p/ salgado acontece em 'migrarSenhasLegado' (admin, single-writer) e
-      // ao trocar/definir qualquer senha. Adiar a migração não custa nada em segurança.
+      // Login é uma leitura; a migração de hash ocorre em migrarSenhasLegado ou ao trocar a senha.
       const u = await validarUsuario(stores.cfg, { usuario: body.usuario, senhaHash: body.senhaHash }, false, true); // cliente também loga
       if (!u) return json(403, { erro: 'usuário ou senha inválidos (ou usuário desativado)' });
       return json(200, {
         ok: true, usuario: u.usuario, nome: u.nome, telefone: u.telefone || '', papel: u.papel, empresa: u.empresa || '',
         corretores: Array.isArray(u.corretores) ? u.corretores : [],
+        coordenadorComercial: u.coordenadorComercial, viaUniversal: u._viaUniversal,
         ehMaster: !!u._ehMaster,              // entrou com a senha do master?
         temSenhaEquipe: !!u.hashCorretores,   // a senha compartilhada da equipe já existe?
         logoId: u.logoId || '',               // logo da imobiliária (opcional) — personaliza PDF/landing/topo
@@ -345,7 +433,7 @@ export const handler = async (event) => {
       // Backup completo: as stores de REGISTROS, achatadas com `_col`, numa
       // paginação única (cursor "store|key"). Binários (fotos, PDFs) ficam de
       // fora — como em todos os backups do hub.
-      const ORDEM = ['unidades', 'propostas', 'leads', 'reservas', 'envios', 'enviosEv', 'cfg', 'precos_historico', 'vendas_condicoes', 'previsao_custo', 'previsao_custo_operacoes', 'vendas_recebimentos'];
+      const ORDEM = ['unidades', 'propostas', 'leads', 'reservas', 'envios', 'enviosEv', 'cfg', 'precos_historico', 'vendas_condicoes', 'previsao_custo', 'previsao_custo_operacoes', 'vendas_recebimentos', 'comercial', 'experience_ciclos'];
       const [aStore, aKey] = String(body.after || '').split('|');
       const registros = [];
       let nextAfter = null;
@@ -373,13 +461,13 @@ export const handler = async (event) => {
 
     if (action === 'clienteCadastro') {
       const usr=await validarUsuario(stores.cfg,body.auth,false);
-      if(!usr||!ehSuper(usr))return json(403,{erro:'Somente a gestão Domo pode editar o cadastro por unidade.'});
+      if(!usr||!ehGestaoOperacional(usr))return json(403,{erro:'Somente a gestão Domo pode editar o cadastro por unidade.'});
       return executarClienteCadastro(body,usr,json);
     }
 
     if (action === 'reservasPainel') {
       const usr=await validarUsuario(stores.cfg,body.auth,false);
-      if(!usr||!ehSuper(usr))return json(403,{erro:'Somente a Domo pode gerir reservas.'});
+      if(!usr||!ehGestaoOperacional(usr))return json(403,{erro:'Somente a Domo pode gerir reservas.'});
       return executarReservas(body,usr,json);
     }
 
@@ -389,7 +477,7 @@ export const handler = async (event) => {
       const { blobs } = await stores.unidades.list();
       const { fatia, nextAfter, total } = keyset(blobs.map((b) => b.key), body.after);
       const unidades = await stores.unidades.getMany(fatia);
-      return json(200, { unidades: ehSuper(usr)?unidades:unidades.map(({compradorNome,comprador,clienteNome,cliente,compradorFonte,clienteId,clienteVinculadoNome,reserva,precoTabelaReferencia,...publica})=>publica.status==='Reservado'
+      return json(200, { unidades: ehGestaoOperacional(usr)?unidades:unidades.map(({compradorNome,comprador,clienteNome,cliente,compradorFonte,clienteId,clienteVinculadoNome,reserva,precoTabelaReferencia,...publica})=>publica.status==='Reservado'
         ? {...Object.fromEntries(['id','unidade','status','andar','area','tipo','fotoId','atualizadoEm','precoVersao'].filter(k=>Object.hasOwn(publica,k)).map(k=>[k,publica[k]])),precoRestrito:true}
         : publica), total, nextAfter });
     }
@@ -412,7 +500,8 @@ export const handler = async (event) => {
       }
       if(u.status!==existente?.status&&(u.status==='Reservado'||existente?.status==='Reservado'))return json(409,{erro:'Use a aba Reservas para alterar esta situação.'});
       const grava = { ...existente, ...u, id, atualizadoPor: adm.usuario };
-      const vendedor=identidadeVendedor(grava,existente,u,(await getUsuarios(stores.cfg))||[]);
+      dataDeVenda(grava,existente);
+      const vendedor=await vendedorComercial(grava,existente,u,(await getUsuarios(stores.cfg))||[]);
       if(vendedor.erro)return json(400,{erro:vendedor.erro});
       Object.assign(grava,vendedor);
       // Only the reservation transition owns this baseline. An offline form
@@ -452,7 +541,7 @@ export const handler = async (event) => {
     if (action === 'setVendedor') {
       const usr = await validarUsuario(stores.cfg, body.auth, false);
       if (!usr) return json(403, { erro: 'sessão inválida' });
-      if (!ehSuper(usr)) return json(403, { erro: 'sem permissão para mudar o vendedor' });
+      if (!ehGestaoOperacional(usr)) return json(403, { erro: 'sem permissão para mudar o vendedor' });
       const id = 'u-' + String(body.unidade || '');
       const existente = await stores.unidades.get(id, { type: 'json' });
       if (!existente) return json(404, { erro: 'unidade não encontrada' });
@@ -464,7 +553,8 @@ export const handler = async (event) => {
         vendedorNome: disp ? '' : String(body.vendedorNome || '').slice(0, 60),
         vendedorEmpresa: disp ? '' : String(body.vendedorEmpresa || '').slice(0, 60),
         atualizadoEm: now(), atualizadoPor: usr.usuario };
-      const vendedor=identidadeVendedor(grava,existente,body,(await getUsuarios(stores.cfg))||[]);
+      dataDeVenda(grava,existente);
+      const vendedor=await vendedorComercial(grava,existente,body,(await getUsuarios(stores.cfg))||[]);
       if(vendedor.erro)return json(400,{erro:vendedor.erro});
       Object.assign(grava,vendedor);
       if(existente){
@@ -480,6 +570,7 @@ export const handler = async (event) => {
       const u = await stores.unidades.get(body.id, { type: 'json' });
       if (u && u.fotoId) await stores.fotos.delete(u.fotoId);
       await stores.unidades.delete(body.id);
+      bootstrapPorBanco.delete(sb);
       return json(200, { ok: true });
     }
 
@@ -495,7 +586,7 @@ export const handler = async (event) => {
       const unidade = String(body.unidade || '').slice(0, 20);
       const proposta = body.propostaId ? await stores.propostas.get(String(body.propostaId),{type:'json'}) : null;
       if(!proposta) return json(409,{erro:'Confirme a gravação da proposta antes de gerar o link.'});
-      if(!ehSuper(usr)) {
+      if(!ehGestaoOperacional(usr)) {
         const meus = new Set([usr.usuario,...(usr.loginsAntigos||[])]);
         if(!meus.has(proposta.corretorUsuario)||(!ehMasterDe(usr)&&!nomesDoCorretor(usr,String(body.comoCorretor||'')).has(proposta.corretor||''))) return json(403,{erro:'Proposta de outro corretor.'});
       }
@@ -553,7 +644,7 @@ export const handler = async (event) => {
       if (!usr) return json(403, { erro: 'sessão inválida' });
       const [le, lev] = await Promise.all([stores.envios.listJSON(), stores.enviosEv.listJSON()]);
       let envios = le.filter(r => r.valor).map(({key,valor}) => ({id:key,...valor,eventos:[]}));
-      if (!ehSuper(usr)) { // admin e domo veem TUDO; demais, só o próprio
+      if (!ehGestaoOperacional(usr)) { // admin e domo veem TUDO; demais, só o próprio
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
         envios = envios.filter((e) => meus.has(e.por)); // isolamento entre empresas
         const como = String(body.comoCorretor || '').trim();
@@ -573,7 +664,7 @@ export const handler = async (event) => {
       if(!usr||usr.papel==='cliente')return json(403,{erro:'Acesso restrito à equipe.'});
       const e=await stores.envios.get(String(body.id||''),{type:'json'});
       if(!e)return json(404,{erro:'Envio não localizado.'});
-      if(!ehSuper(usr)){
+      if(!ehGestaoOperacional(usr)){
         const meus=new Set([usr.usuario,...(usr.loginsAntigos||[])]);
         if(!meus.has(e.por)||(!ehMasterDe(usr)&&!nomesDoCorretor(usr,String(body.comoCorretor||'')).has(e.corretor||'')))return json(403,{erro:'Envio de outro corretor.'});
       }
@@ -663,17 +754,17 @@ export const handler = async (event) => {
       if (usr && usr.papel === 'admin') {
         const usuarios = ((await getUsuarios(stores.cfg)) || []).map(({ hash, hashCorretores, ...pub }) => ({ ...pub, temSenhaEquipe: !!hashCorretores }));
         const { corretorGeralHash, ...cAdmin } = c; // nunca devolve o hash da senha única, nem ao admin
-        return json(200, { cfg: cAdmin, usuarios, temSenhaCorretorGeral: temGeral }); // admin vê tudo, inclusive a margem (corretagem/quemPaga)
+        return json(200, { cfg: cAdmin, usuarios, autenticado: true, papelSessao: usr.papel, masterSessao: usr._ehMaster, temSenhaCorretorGeral: temGeral }); // admin vê tudo, inclusive a margem (corretagem/quemPaga)
       }
       // corretor/anônimo/domo: esconde a margem do vendedor (corretagem/quemPaga) e o hash da senha única.
       // Os parâmetros do PLANO (INCC, balões, entrega, dia) são termos do cliente — o corretor precisa deles.
       const { corretagem, quemPaga, corretorGeralHash, ...cPub } = c;
       // O domo (super) recebe a lista de contas para gerenciar corretores; corretor comum e anônimo, não.
-      const usuarios = (usr && ehSuper(usr))
+      const usuarios = (usr && ehGestaoOperacional(usr))
         ? ((await getUsuarios(stores.cfg)) || []).map(({ hash, hashCorretores, ...pub }) => ({ ...pub, temSenhaEquipe: !!hashCorretores }))
         : [];
       // meuLogoId: deixa a sessão do corretor receber a logo que o ADM subiu sem re-logar.
-      return json(200, { cfg: cPub, usuarios, meuLogoId: (usr && usr.logoId) || '', temSenhaCorretorGeral: (usr && ehSuper(usr)) ? temGeral : undefined });
+      return json(200, { cfg: usr?.coordenadorComercial ? { ...cPub, corretagem, quemPaga } : cPub, usuarios, autenticado: !!usr, papelSessao: usr?.papel, masterSessao: usr?._ehMaster, coordenadorComercial: !!usr?.coordenadorComercial, viaUniversal: !!usr?._viaUniversal, meuLogoId: (usr && usr.logoId) || '', temSenhaCorretorGeral: (usr && ehSuper(usr)) ? temGeral : undefined });
     }
     if (action === 'setCfg') {
       const adm = await validarUsuario(stores.cfg, body.auth, true);
@@ -705,6 +796,7 @@ export const handler = async (event) => {
       const usuarios = (await getUsuarios(stores.cfg)) || [];
       const i = usuarios.findIndex((x) => x.usuario === login);
       if (soDomo) {
+        if (usuarios[i]?.coordenadorComercial) return json(403, { erro: 'Perfil de coordenação gerenciado pelo administrador.' });
         const papelAlvo = dados.papel || (i >= 0 ? usuarios[i].papel : 'corretor');
         if (papelAlvo !== 'corretor') return json(403, { erro: 'você pode criar e editar apenas contas de corretor' });
         if (i >= 0 && usuarios[i].papel === 'admin') return json(403, { erro: 'você não pode alterar uma conta de administrador' });
@@ -720,6 +812,7 @@ export const handler = async (event) => {
         papel: dados.papel || base.papel || 'corretor',
         ativo: dados.ativo != null ? !!dados.ativo : base.ativo !== false,
       };
+      if (novo.papel !== 'corretor') delete novo.coordenadorComercial;
       if (Array.isArray(dados.corretores)) { // sub-corretores da empresa (só nome/telefone)
         novo.corretores = dados.corretores;
         const al = aplicaAliasCorretor(base, body.renomeados, dados.corretores); // admin renomeando também não orfana leads
@@ -749,6 +842,7 @@ export const handler = async (event) => {
       let usuarios = (await getUsuarios(stores.cfg)) || [];
       if (usr.papel !== 'admin') { // domo: não apaga admin nem a própria conta domo
         const alvo = usuarios.find((x) => x.usuario === alvoLogin);
+        if (alvo?.coordenadorComercial) return json(403, { erro: 'Perfil de coordenação gerenciado pelo administrador.' });
         if (alvo && alvo.papel === 'admin') return json(403, { erro: 'você não pode excluir uma conta de administrador' });
         if (alvoLogin === 'domo') return json(403, { erro: 'a conta domo é gerenciada pelo administrador' });
       }
@@ -771,6 +865,7 @@ export const handler = async (event) => {
       const i = usuarios.findIndex((x) => x.usuario === de);
       if (i < 0) return json(404, { erro: 'login de origem não existe' });
       if (usr.papel !== 'admin') { // domo: só renomeia corretor, nunca admin nem a conta domo
+        if (usuarios[i].coordenadorComercial) return json(403, { erro: 'Perfil de coordenação gerenciado pelo administrador.' });
         if (usuarios[i].papel === 'admin') return json(403, { erro: 'você não pode alterar uma conta de administrador' });
         if (de === 'domo' || para === 'domo') return json(403, { erro: 'a conta domo é gerenciada pelo administrador' });
       }
@@ -875,6 +970,9 @@ export const handler = async (event) => {
       const usuarios = (await getUsuarios(stores.cfg)) || [];
       const i = usuarios.findIndex((x) => x.usuario === alvoLogin);
       if (i < 0) return json(404, { erro: 'empresa não encontrada' });
+      if ((alvoLogin === 'domo' || usuarios[i].coordenadorComercial) && usr.papel !== 'admin' && !(usr.usuario === alvoLogin && usr._ehMaster)) {
+        return json(403, { erro: 'Essa senha exige o responsável da conta ou o administrador.' });
+      }
       if (usuarios[i].papel === 'admin') return json(400, { erro: 'admin não tem senha de equipe' });
       const ch = sha(String(body.senhaNova).trim()); // clientHash da senha nova da equipe
       if (usuarios[i].hash && confereSenha(ch, usuarios[i].hash).ok) return json(400, { erro: 'a senha da equipe não pode ser igual à senha do master' });
@@ -911,7 +1009,7 @@ export const handler = async (event) => {
       const { fatia, nextAfter, total } = keyset(blobs.map((b) => b.key), body.after);
       let propostas = await stores.propostas.getMany(fatia);
       // admin e domo veem TODAS; a EMPRESA vê as dela; dentro dela o MASTER vê todos os corretores e o corretor comum só as suas
-      if (!ehSuper(usr)) {
+      if (!ehGestaoOperacional(usr)) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]); // inclui logins antigos (após rename)
         propostas = propostas.filter((p) => meus.has(p.corretorUsuario));
         if (!ehMasterDe(usr)) {
@@ -931,7 +1029,7 @@ export const handler = async (event) => {
       if (p.unidadeId != null) p.unidadeId = String(p.unidadeId).replace(/[^\w -]/g, '').slice(0, 40);
       const existente = await stores.propostas.get(p.id, { type: 'json' });
       // dono: não-admin não mexe em proposta de OUTRO (checa login atual + aliases)
-      if (usr.papel !== 'admin' && existente && existente.corretorUsuario) {
+      if (!ehGestaoComercial(usr) && existente && existente.corretorUsuario) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
         if (!meus.has(existente.corretorUsuario)) return json(403, { erro: 'proposta pertence a outro usuário' });
         // corretor comum (login compartilhado) só edita as PRÓPRIAS — o master edita todas da empresa (mesmo padrão dos leads)
@@ -944,6 +1042,17 @@ export const handler = async (event) => {
       if (existente && existente.corretorUsuario) {
         p.corretor = existente.corretor; p.corretorUsuario = existente.corretorUsuario; p.corretorTel = existente.corretorTel;
         p.corretorPapel = existente.corretorPapel; p.corretorEmpresa = existente.corretorEmpresa;
+        if(existente.corretorId)p.corretorId=existente.corretorId;else delete p.corretorId;
+      } else if(p.corretorId) {
+        if(!ehGestaoComercial(usr))return json(403,{erro:'Atribuição comercial restrita à gestão.'});
+        const perfil=await buscarCorretorComercial(p.corretorId);
+        if(!perfil)return json(400,{erro:'Corretor não localizado no cadastro comercial.'});
+        Object.assign(p,perfil);
+      } else if(ehGestaoComercial(usr) && usr.papel!=='admin' && p.corretorUsuario && p.corretorUsuario!==usr.usuario) {
+        const usuarios=(await getUsuarios(stores.cfg))||[];
+        const ref=identidadeVendedor({status:'Vendido',vendedorNome:p.corretor},null,{vendedorUsuario:p.corretorUsuario},usuarios);
+        if(ref.erro)return json(400,{erro:ref.erro});
+        p.corretor=ref.vendedorNome;p.corretorEmpresa=ref.vendedorEmpresa;p.corretorUsuario=ref.vendedorUsuario;p.corretorPapel='corretor';
       } else if (usr.papel !== 'admin') {
         p.corretorUsuario = usr.usuario; // nova proposta de corretor: dono = sessão (anti-forja)
       }
@@ -961,7 +1070,7 @@ export const handler = async (event) => {
     if (action === 'reatribuirCorretor') {
       const usr = await validarUsuario(stores.cfg, body.auth, false);
       if (!usr) return json(403, { erro: 'sessão inválida' });
-      const podeGeral = ehSuper(usr);                 // admin/domo: reatribui p/ qualquer corretor
+      const podeGeral = ehGestaoOperacional(usr);                 // admin/domo: reatribui p/ qualquer corretor
       if (!podeGeral && !ehMasterDe(usr)) return json(403, { erro: 'sem permissão para reatribuir corretor' });
       const leadId = String(body.leadId || '');
       if (!/^lead-[a-z0-9-]+$/i.test(leadId)) return json(400, { erro: 'lead inválido' });
@@ -1001,6 +1110,7 @@ export const handler = async (event) => {
           if (!podeSobre(p.corretorUsuario)) continue;
           if (p.corretorUsuario !== origUsuario || nrm(p.corretor) !== origNome) continue;
           const pn = { ...p, ...propNovo, atualizadoEm: now() };
+          delete pn.corretorId;
           await stores.propostas.setJSON(b.key, pn);
           reprops.push(pn);
         }
@@ -1025,7 +1135,7 @@ export const handler = async (event) => {
       // mas NENHUMA pode ver o cliente/corretor da outra. Fora da própria empresa, só o fato + a data.
       // O DOMO é exceção junto com o admin: é a construtora que confirma ou recusa
       // o pedido — sem ver de quem é, não tem como decidir.
-      if (!ehSuper(usr)) {
+      if (!ehGestaoOperacional(usr)) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
         reservas = reservas.map((r) => (meus.has(r.empresaUsuario)
           ? r
@@ -1081,6 +1191,7 @@ export const handler = async (event) => {
       unidade: String(l.unidade || '').trim().slice(0, 20),
       temp: ['quente', 'morno', 'frio'].includes(l.temp) ? l.temp : 'morno',
       estagio: ['novo', 'contato', 'proposta', 'negociando', 'fechado', 'perdido'].includes(l.estagio) ? l.estagio : 'novo',
+      ...('origemComercial' in l ? {origemComercial: ['Instagram','Google','Site','Indicação','Evento','Imobiliária','Outro'].includes(l.origemComercial) ? l.origemComercial : ''} : {}),
       primeiroContato: String(l.primeiroContato || '').slice(0, 10),
       proximoContato: String(l.proximoContato || '').slice(0, 10),
       obs: String(l.obs || '').slice(0, 2000),
@@ -1090,7 +1201,7 @@ export const handler = async (event) => {
       const usr = await validarUsuario(stores.cfg, body.auth, false);
       if (!usr) return json(403, { erro: 'sessão inválida' });
       let leads = (await stores.leads.listJSON()).map(r => r.valor).filter(Boolean);
-      if (!ehSuper(usr)) { // admin e domo veem TODOS os clientes; demais, só a própria empresa
+      if (!ehGestaoOperacional(usr)) { // admin e domo veem TODOS os clientes; demais, só a própria empresa
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
         leads = leads.filter((l) => meus.has(l.empresaUsuario));
         const como = String(body.comoCorretor || '').trim();
@@ -1108,8 +1219,8 @@ export const handler = async (event) => {
       const como = String(body.comoCorretor || '').trim();
       // senha da equipe não pode agir (nem criar) em nome do master
       const _mn = (((usr.corretores || [])[0] || {}).nome || '');
-      if (usr.papel !== 'admin' && !usr._ehMaster && _mn && como === _mn) return json(403, { erro: 'a senha da equipe não permite agir como master' });
-      if (usr.papel !== 'admin' && existente) {
+      if (usr.papel !== 'admin' && !usr.coordenadorComercial && !usr._ehMaster && _mn && como === _mn) return json(403, { erro: 'a senha da equipe não permite agir como master' });
+      if (!ehGestaoComercial(usr) && existente) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
         if (!meus.has(existente.empresaUsuario)) return json(403, { erro: 'lead de outra empresa' });
         if (!ehMasterDe(usr) && !nomesDoCorretor(usr, como).has(existente.corretorNome || '')) return json(403, { erro: 'lead de outro corretor' });
@@ -1118,9 +1229,18 @@ export const handler = async (event) => {
       if (existente && l.atualizadoEm && (existente.atualizadoEm || '') > l.atualizadoEm) return json(200, { conflito: true, servidor: existente });
       let dono;
       if (existente) { // AUTORIA IMUTÁVEL: mantém a quem pertence (só canonicaliza nome antigo → atual após rename)
-        const nomeDono = (usr.papel !== 'admin' && como && nomesDoCorretor(usr, como).has(existente.corretorNome || '')) ? como : existente.corretorNome;
+        const nomeDono = (!ehGestaoComercial(usr) && como && nomesDoCorretor(usr, como).has(existente.corretorNome || '')) ? como : existente.corretorNome;
         dono = { empresaUsuario: existente.empresaUsuario, empresaNome: existente.empresaNome, corretorNome: nomeDono, corretorTel: existente.corretorTel, criadoEm: existente.criadoEm };
-      } else if (usr.papel === 'admin') {
+      } else if(l.corretorId){
+        if(!ehGestaoComercial(usr))return json(403,{erro:'Atribuição comercial restrita à gestão.'});
+        const p=await buscarCorretorComercial(l.corretorId);
+        if(!p)return json(400,{erro:'Corretor não localizado no cadastro comercial.'});
+        dono={empresaUsuario:p.corretorUsuario,empresaNome:p.corretorEmpresa,corretorNome:p.corretor,corretorTel:p.corretorTel,criadoEm:now()};
+      } else if(ehGestaoComercial(usr) && usr.usuario==='domo' && l.empresaUsuario && l.empresaUsuario!==usr.usuario){
+        const ref=identidadeVendedor({status:'Vendido',vendedorNome:l.corretorNome},null,{vendedorUsuario:l.empresaUsuario},(await getUsuarios(stores.cfg))||[]);
+        if(ref.erro)return json(400,{erro:ref.erro});
+        dono={empresaUsuario:ref.vendedorUsuario,empresaNome:ref.vendedorEmpresa,corretorNome:ref.vendedorNome,corretorTel:String(l.corretorTel||'').slice(0,30),criadoEm:now()};
+      } else if (usr.papel === 'admin' || usr.coordenadorComercial) {
         dono = { empresaUsuario: String(l.empresaUsuario || usr.usuario), empresaNome: String(l.empresaNome || '').slice(0, 60), corretorNome: String(l.corretorNome || '').trim().slice(0, 60), corretorTel: String(l.corretorTel || '').slice(0, 30), criadoEm: now() };
       } else {
         dono = { empresaUsuario: usr.usuario, empresaNome: usr.nome || '', corretorNome: (como || usr.nome || '').slice(0, 60), corretorTel: String(l.corretorTel || '').slice(0, 30), criadoEm: now() };
@@ -1136,7 +1256,7 @@ export const handler = async (event) => {
       if (!usr) return json(403, { erro: 'sessão inválida' });
       const existente = await stores.leads.get(body.id, { type: 'json' });
       if (!existente) return json(200, { ok: true });
-      if (usr.papel !== 'admin') {
+      if (usr.papel !== 'admin' && !usr.coordenadorComercial) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
         if (!meus.has(existente.empresaUsuario)) return json(403, { erro: 'lead de outra empresa' });
         const como = String(body.comoCorretor || '').trim();
@@ -1150,6 +1270,8 @@ export const handler = async (event) => {
 
     return json(400, { erro: 'action desconhecida: ' + action });
   } catch (e) {
+    if (e?.message === 'BOOTSTRAP_ADMIN_PENDENTE') return json(503, { erro: 'Inicialização administrativa pendente.' });
+    if (e?.message === 'USUARIOS_CONFLITO') return json(409, { erro: 'Os acessos foram alterados em outra sessão. Atualize e tente novamente.' });
     return json(500, { erro: String((e && e.message) || e) });
   }
 };

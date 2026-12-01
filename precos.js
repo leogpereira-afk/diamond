@@ -27,6 +27,7 @@
   }
   async function exportarPDF(p,numero,{retornar=false}={}){
     if(!p?.id||!itensDe(p).length||!Number.isSafeInteger(numero)||numero<1)throw Error('Selecione uma atualização salva com comparativo para emitir o PDF.');
+    if(!globalThis.jspdf)await globalThis.DiamondAssets?.pdf();
     if(!globalThis.jspdf?.jsPDF)throw Error('O gerador de PDF não está disponível. Atualize a tela e tente novamente.');
     const logo=await carregarLogoPDF(),doc=new globalThis.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
     const itens=[...itensDe(p)].sort((a,b)=>String(a.unidade||a.id).localeCompare(String(b.unidade||b.id),'pt-BR',{numeric:true}));

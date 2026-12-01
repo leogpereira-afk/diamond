@@ -1,0 +1,29 @@
+.gc {color:#283121; background:#fff; border:1px solid #d8decf; border-radius:16px; padding:clamp(14px,2vw,30px);max-width:1480px;margin:0 auto}
+.gc h1,.gc h2 {line-height:1.18;letter-spacing:-.025em;margin:0}
+.gc h1 {font-size:clamp(1.65rem,3vw,2.55rem)} .gc h2 {font-size:1.22rem;margin:1.15rem 0 .55rem}
+.gc-head,.gc-actions,.gc-toolbar,.gc-dialog header,.gc-dialog footer {display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.gc-head,.gc-dialog header {justify-content:space-between}.gc-head {padding-bottom:1rem}
+.gc nav {display:flex;flex-wrap:wrap;gap:.35rem;padding:.55rem 0;border-block:1px solid #dde2d8;margin-bottom:1rem}
+.gc nav a {color:#39462d;text-decoration:none;border-radius:7px;padding:.48rem .65rem;font-weight:650}
+.gc nav a[aria-current=page],.gc-primary {color:white!important;background:#384729!important}
+.gc button,.gc-dialog button {font:inherit;font-weight:600;background:#f7f8f3;color:inherit;border:1px solid #cbd4c1;border-radius:7px;padding:.5rem .78rem;cursor:pointer}
+.gc button:disabled {opacity:.55;cursor:wait}.gc :focus-visible {outline:3px solid #709000;outline-offset:2px}
+.gc-toolbar {align-items:end;margin:.7rem 0}.gc-actions {margin:1rem 0}
+.gc label,.gc-dialog label {display:grid;gap:.22rem;font-size:.84rem;font-weight:650}
+.gc select,.gc input,.gc textarea,.gc-dialog select,.gc-dialog input,.gc-dialog textarea {max-width:100%;min-width:0;border:1px solid #bbc4b3;border-radius:6px;background:#fff;color:#26301f;padding:.48rem;font:inherit}
+.gc-metrics,.gc-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.55rem;align-items:start}
+.gc-metrics details,.gc-summary div,.gc-goal,.gc-group {background:#f8f9f5;border:1px solid #dce1d5;border-radius:9px;padding:.65rem;margin-bottom:.5rem}
+.gc-metrics summary,.gc-group summary {cursor:pointer;font-weight:650}.gc-metrics b,.gc-summary dd {display:block;font-size:1.65rem;color:#384f1e;margin:0}
+.gc-row {display:flex!important;align-items:center;justify-content:space-between;gap:.6rem;width:100%;text-align:left;background:transparent!important;border:0!important;border-bottom:1px solid #e3e6de!important;border-radius:0!important;padding:.6rem .25rem!important;text-decoration:none;color:inherit}
+.gc-row small {display:block;font-size:.78rem;font-weight:400;color:#545e4c}.gc-row time {font-size:.8rem;white-space:nowrap}.gc-empty {font-size:.88rem;color:#65705d;margin:.6rem 0}
+.gc-cal {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem}.gc-cal.dia {grid-template-columns:1fr}
+.gc-cal section {padding:.3rem;border:1px solid #d9dfd2;min-height:85px;border-radius:7px}.gc-cal button {display:block;width:100%;font-size:.8rem;text-align:left;overflow-wrap:anywhere;margin:.15rem 0}
+.gc-cal .gc-day {background:none;border:0;font-weight:700;padding:.25rem}.gc-goal progress {display:block;width:100%;accent-color:#5f742c}
+.gc table {border-collapse:collapse;width:100%;font-size:.9rem}.gc th,.gc td {text-align:left;padding:.55rem;border-bottom:1px solid #dde2d8}
+.gc-dialog {max-width:min(620px,93vw);width:100%;max-height:85vh;border:1px solid #bec9b4;border-radius:13px;color:#283121;padding:1.2rem;box-sizing:border-box}
+.gc-dialog::backdrop {background:rgb(23 30 17 / .45)}.gc-dialog h2 {margin:0;font-size:1.25rem}.gc-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:1rem 0}
+.gc-dialog footer {justify-content:flex-end}.gc-dialog [role=alert] {color:#942423}.gc-dialog textarea {resize:vertical}
+@media(max-width:700px) {.gc {border-radius:10px}.gc-cal {grid-template-columns:repeat(2,minmax(0,1fr))}.gc-metrics,.gc-summary {grid-template-columns:repeat(2,minmax(0,1fr))}.gc th,.gc td {padding:.42rem .2rem;font-size:.78rem}}
+@media(max-width:460px) {.gc-fields {grid-template-columns:1fr}.gc-toolbar label {max-width:100%}.gc nav {gap:0}.gc nav a {font-size:.85rem;padding:.5rem}.gc-cal.semana {grid-template-columns:1fr}.gc-row time {font-size:.72rem}}
+.gc-weekday {font-weight:650;font-size:.82rem;color:#525e49;padding:.25rem}
+@media(max-width:700px){.gc-weekday,.gc-spacer{display:none}}

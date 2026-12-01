@@ -249,7 +249,7 @@ function tirarDaPilha(fundo) {
   }
   async function exportar(){
     const btn=document.getElementById('vgPDF');if(btn)btn.disabled=true;
-    try{await carregar(true);if(erro)throw Error('Não foi possível conferir a versão atual. Atualize a conexão antes de emitir o PDF.');if(!base)throw Error('Carregue o espelho primeiro.');DomoVagasPDF(base);toast('PDF emitido com os três pavimentos.');}
+    try{await carregar(true);if(erro)throw Error('Não foi possível conferir a versão atual. Atualize a conexão antes de emitir o PDF.');if(!base)throw Error('Carregue o espelho primeiro.');if(!window.jspdf)await window.DiamondAssets?.pdf();DomoVagasPDF(base);toast('PDF emitido com os três pavimentos.');}
     catch(e){toast(e.message,'ruim');}finally{if(btn)btn.disabled=false;}
   }
   window.DiamondVagas=el=>{const q=new URLSearchParams(location.hash.split('?')[1]||'');vagaSolicitada=/^V\d{2}$/.test(q.get('vaga')||'')?q.get('vaga'):'';if(vagaSolicitada){base=null;ultimaLeitura=0;}if(identidade!==S.senhaHash){base=null;ultimaLeitura=0;erro='';identidade=S.senhaHash;}desenhar(el);carregar();};

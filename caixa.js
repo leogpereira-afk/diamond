@@ -7,7 +7,7 @@
  const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?v.split('-').reverse().join('/'):'Sem vencimento';
  const today=()=>D.hoje();
  const monthLabel=v=>v==='sem-data'?'Sem vencimento':/^\d{4}-\d{2}$/.test(v)?new Date(v+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):v;
- const allowed=()=>{const u=STORE.getUser();return u?.papel==='admin'||String(u?.usuario||'').toLowerCase()==='domo'&&u?.ehMaster===true;};
+ const allowed=()=>{const u=STORE.getUser();return u?.papel==='admin'||STORE.ehCoordenador?.()||String(u?.usuario||'').toLowerCase()==='domo'&&u?.ehMaster===true;};
  let state=null,serial=0;
  function parseValue(value){
   const s=String(value||'').trim().replace(/^R\$\s*/, '').replace(/\s/g,'');
@@ -167,6 +167,7 @@
   if(!usable(s)||s.loading||s.exporting||!s.financial||s.financialError)return;
   s.exporting=true;s.notice='';s.pdfError='';repaint(s);
   try{
+   if(!root.jspdf)await root.DiamondAssets?.pdf();
    if(!root.DiamondCaixaPdf)throw Error('Gerador de PDF indisponível. Recarregue a página.');
    const report=root.DiamondCaixaPdf.model(modelSource(s),s.financial),doc=root.DiamondCaixaPdf.build(report),period=report.charts.periodo;
    await doc.save('Caixa-Diamond-'+(period?period.inicio+'-a-'+period.fim:'sem-vencimentos')+'.pdf',{returnPromise:true});

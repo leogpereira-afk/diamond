@@ -1,7 +1,7 @@
 // Área interna Domo. Usa os cadastros existentes; nenhuma cópia de proposta.
 export async function executarNegociacoes(body, usr, {getStore,sb,uuid=()=>crypto.randomUUID()}) {
  const result=(status,data)=>({status,data});
- if(!usr || !(usr.usuario==='domo'||usr.papel==='admin'))return result(403,{erro:'Área exclusiva da Domo.'});
+ if(!usr || !(usr.usuario==='domo'||usr.papel==='admin'||(usr.coordenadorComercial===true&&usr._ehMaster===true)))return result(403,{erro:'Área exclusiva da Domo.'});
  const cfg=getStore('cfg'),store=getStore('negociacoes');
  const contas=await cfg.get('usuarios',{type:'json'})||[];
  const domo=contas.find(u=>u.usuario==='domo');
