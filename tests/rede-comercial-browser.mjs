@@ -7,8 +7,8 @@ const browser=await chromium.launch({headless:true,executablePath:process.argv[3
 try {
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const html='<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width"><title>Rede sintética</title><div id="rede"></div><select id="autor"></select></html>';
- await page.route('**/*',r=>r.request().url()==='https://diamond.test/'?r.fulfill({contentType:'text/html',body:html}):r.abort());
- await page.goto('https://diamond.test/');
+ await page.route('**/*',r=>r.request().url().split('#')[0]==='https://diamond.test/'?r.fulfill({contentType:'text/html',body:html}):r.abort());
+ await page.goto('https://diamond.test/#/admin/corretores');
  await page.evaluate(()=>{
  const nav=[],exemplos=new Map(),usuarios=[{usuario:'eq',nome:'Exemplo',papel:'corretor',corretores:[{nome:'Pessoa Fictícia'}]}];
  window.consultas=nav;
@@ -29,6 +29,33 @@ try {
  });
  await page.addScriptTag({path:arquivo('rede-domain.js')});await page.addScriptTag({path:arquivo('rede.js')});await page.addStyleTag({path:arquivo('rede.css')});
  await page.evaluate(()=>DiamondRede.render(document.querySelector('#rede')));
+ const rede=page.getByRole('button',{name:'Rede comercial',exact:true});
+ const busca=page.getByLabel('Buscar corretor');
+ assert.equal(await rede.getAttribute('aria-expanded'),'false');
+ assert.ok(!await busca.isVisible());
+ assert.ok(!await page.getByRole('heading',{name:'Ranking de corretores'}).isVisible());
+ assert.ok(await page.getByRole('button',{name:'Cadastrar imobiliária'}).isVisible());
+ assert.equal(await page.evaluate(()=>window.consultas.length),0);
+ await page.getByRole('button',{name:'Cadastrar corretor'}).click();
+ const nome=page.getByRole('textbox',{name:'Nome',exact:true});
+ await nome.fill('Rascunho de cadastro');
+ assert.equal(await rede.getAttribute('aria-expanded'),'true');
+ await rede.click();
+ assert.ok(!await nome.isVisible());
+ await rede.click();
+ assert.equal(await nome.inputValue(),'Rascunho de cadastro');
+ await page.getByRole('button',{name:'Cancelar'}).click();
+ await rede.click();
+ await rede.focus();
+ await rede.press('Enter');
+ assert.equal(await rede.getAttribute('aria-expanded'),'true');
+ await busca.fill('Fictícia');
+ await rede.press('Space');
+ assert.equal(await rede.getAttribute('aria-expanded'),'false');
+ assert.ok(!await busca.isVisible());
+ await rede.press('Enter');
+ assert.equal(await busca.inputValue(),'Fictícia');
+ await busca.fill('');
  const antigo=page.locator('.rede-pessoa summary').filter({hasText:'Pessoa Fictícia'});
  assert.match(await antigo.innerText(),/1 registradas · 1 enviadas · 1 vendas/);
  await page.evaluate(async()=>{window.falharPropostas=true;await DiamondRede.render(document.querySelector('#rede'));});
@@ -51,11 +78,18 @@ try {
  await page.getByRole('button',{name:'Cadastrar imobiliária'}).click();
  await page.getByRole('textbox',{name:'Nome',exact:true}).fill('Agência Sintética');await page.getByLabel('Endereço').fill('Endereço de teste');await page.getByLabel('Nome do responsável').fill('Pessoa de teste');await page.getByLabel('Foto',{exact:true}).setInputFiles(foto);
  await page.getByRole('button',{name:'Salvar ficha'}).click();
- await page.locator('summary').filter({hasText:'Agente Sintético'}).click();await page.getByRole('button',{name:'Editar ficha',exact:true}).first().click();
+ const fichaAgente=page.locator('.rede-pessoa').filter({hasText:'Agente Sintético'});
+ const editarAgente=fichaAgente.getByRole('button',{name:'Editar ficha',exact:true});
+ if(!await editarAgente.isVisible())await fichaAgente.locator('summary').click();
+ await editarAgente.click();
  await page.getByLabel('Vínculo').selectOption({label:'Agência Sintética'});
  await page.getByRole('button',{name:'Salvar ficha'}).click();await page.locator('summary').filter({hasText:'Agente Sintético'}).filter({hasText:'Agência Sintética'}).waitFor();
  const lista=await page.evaluate(async()=>{const lista=[];await DiamondRede.preencherAutores(document.querySelector('#autor'),lista);return lista;});
  assert.equal(lista[0].nome,'Agente Sintético');assert.equal(lista[0].empresa,'Agência Sintética');
  assert.equal(await page.locator('img.rede-avatar').count(),2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=396));
- console.log('Rede móvel validada com dados sintéticos: cadastro, fotos, vínculo, autoria, ranking sem cache, indisponibilidade, recuperação e confirmação de envio filtrada.');
+ await page.goto('https://diamond.test/#/admin/corretores?ranking=1');
+ await page.evaluate(()=>DiamondRede.render(document.querySelector('#rede')));
+ await antigo.waitFor();
+ assert.equal(await rede.getAttribute('aria-expanded'),'true');
+ console.log('Rede móvel validada com dados sintéticos: recolhimento por teclado, conservação da busca, cadastro, fotos, vínculo, autoria, ranking, indisponibilidade e recuperação.');
 } finally {await browser.close();}

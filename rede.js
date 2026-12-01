@@ -101,8 +101,9 @@
   function vistaDoRanking(sessao,rota){
     const conta=JSON.stringify([sessao.usuario,sessao.senhaHash,sessao.papel,sessao.corretorAtivo?.nome,sessao.coordenadorComercial===true]);
     if(conta!==contaDasVistas){vistas.clear();contaDasVistas=conta;}
-    const corretor=new URLSearchParams(rota.split('?')[1]||'').get('corretor');
-    const nova=()=>({rota,filtros:[],abertos:new Set(corretor?[corretor]:[]),focalizar:corretor||''});
+    const parametros=new URLSearchParams(rota.split('?')[1]||'');
+    const corretor=parametros.get('corretor');
+    const nova=()=>({rota,expandida:!!corretor||parametros.get('ranking')==='1',filtros:[],abertos:new Set(corretor?[corretor]:[]),focalizar:corretor||''});
     if(!/^#\/admin\/corretores(?:\?|$)/.test(rota))return nova();
     const anterior=vistas.get(history.state?.diamondRede);
     if(anterior?.rota===rota)return anterior;
@@ -121,17 +122,59 @@
   async function render(host){
     if(!host||!acesso())return;
     host.classList.add('rede-comercial');
-    host.innerHTML='<p role="status">Carregando a rede comercial…</p>';
     const sessao=STORE.getUser(),rota=location.hash;
+    const vista=vistaDoRanking(sessao,rota);
+    host.innerHTML=`<header class="rede-top">
+      <div class="rede-titulo">
+        <h2><button type="button" class="rede-alternar" aria-controls="rede-conteudo" aria-expanded="${vista.expandida}">
+          <span class="rede-seta" aria-hidden="true"></span>Rede comercial
+        </button></h2>
+        <p>Corretores, imobiliárias e resultados por período.</p>
+      </div>
+      <div class="rede-acoes">
+        <button type="button" class="btn-mini" data-novo="imobiliaria">Cadastrar imobiliária</button>
+        <button type="button" class="btn-lime" data-novo="corretor">Cadastrar corretor</button>
+      </div>
+    </header><div id="rede-conteudo"${vista.expandida?'':' hidden'}></div>`;
+    const alternar=host.querySelector('.rede-alternar');
+    const painel=host.querySelector('#rede-conteudo');
+    let carregamento;
+    async function abrir(tipoCadastro){
+      if(tipoCadastro)vista.cadastroPendente=tipoCadastro;
+      vista.expandida=true;
+      painel.hidden=false;
+      alternar.setAttribute('aria-expanded','true');
+      if(!carregamento)carregamento=carregarRede(host,painel,sessao,rota,vista);
+      const editar=await carregamento;
+      if(editar && painel.isConnected && vista.expandida && vista.cadastroPendente){
+        const tipo=vista.cadastroPendente;
+        delete vista.cadastroPendente;
+        editar(tipo,{});
+      }
+    }
+    alternar.onclick=()=>{
+      if(painel.hidden){abrir();return;}
+      vista.expandida=false;
+      delete vista.cadastroPendente;
+      painel.hidden=true;
+      alternar.setAttribute('aria-expanded','false');
+    };
+    for(const botao of host.querySelectorAll('[data-novo]')){
+      botao.onclick=()=>abrir(botao.dataset.novo);
+    }
+    if(vista.expandida)await abrir();
+  }
+  async function carregarRede(host,painel,sessao,rota,vista){
+    painel.innerHTML='<p role="status">Carregando a rede comercial…</p>';
     const [dir,links,propostasRemotas,unidadesRemotas,equipes]=await Promise.allSettled([
       w.ComercialStore.listar(), STORE.listEnvios(),
       carregarPaginas('listPropostas','propostas',{comoCorretor:sessao.corretorAtivo?.nome||''}),
       carregarPaginas('list','unidades'), STORE.api('getCfg')
     ]);
-    if(!host.isConnected || location.hash!==rota || !acesso() || STORE.getUser()?.usuario!==sessao.usuario || STORE.getUser()?.senhaHash!==sessao.senhaHash)return;
+    if(!painel.isConnected || location.hash!==rota || !acesso() || STORE.getUser()?.usuario!==sessao.usuario || STORE.getUser()?.senhaHash!==sessao.senhaHash)return;
     if(dir.status==='rejected'){
-      host.innerHTML='<p role="alert">'+E(dir.reason?.message||'Não foi possível carregar a rede.')+'</p><button class="btn-mini">Tentar novamente</button>';
-      host.querySelector('button').onclick=()=>render(host);return;
+      painel.innerHTML='<p role="alert">'+E(dir.reason?.message||'Não foi possível carregar a rede.')+'</p><button class="btn-mini">Tentar novamente</button>';
+      painel.querySelector('button').onclick=()=>render(host);return;
     }
     const avisos=[];
     const reg=dir.value;
@@ -147,9 +190,8 @@
     const propostas=temPropostas?propostasRemotas.value:[];
     const unidades=temUnidades?unidadesRemotas.value:[];
     const ag=D.agencias(reg,contas), roster=D.pessoas(reg,contas);
-    host.innerHTML='<header class="rede-top"><div><h2>Rede comercial</h2><p>Corretores, imobiliárias e resultados por período.</p></div><div><button class="btn-mini" data-novo="imobiliaria">Cadastrar imobiliária</button> <button class="btn-lime" data-novo="corretor">Cadastrar corretor</button></div></header><div class="rede-editor"></div><div class="rede-filtros"><label>Buscar corretor<input type="search" placeholder="Nome ou imobiliária"></label><label>De<input type="date"></label><label>Até<input type="date"></label><label>Ordenar por<select><option value="propostas">Propostas enviadas</option><option value="registradas">Propostas registradas</option><option value="vendas">Vendas</option></select></label></div><div class="rede-ranking"></div><details><summary>Imobiliárias ('+ag.length+')</summary><div class="rede-agencias"></div></details>';
+    painel.innerHTML='<div class="rede-editor"></div><div class="rede-filtros"><label>Buscar corretor<input type="search" placeholder="Nome ou imobiliária"></label><label>De<input type="date"></label><label>Até<input type="date"></label><label>Ordenar por<select><option value="propostas">Propostas enviadas</option><option value="registradas">Propostas registradas</option><option value="vendas">Vendas</option></select></label></div><div class="rede-ranking"></div><details><summary>Imobiliárias ('+ag.length+')</summary><div class="rede-agencias"></div></details>';
     const ed=host.querySelector('.rede-editor'), rank=host.querySelector('.rede-ranking'), filtros=[...host.querySelectorAll('.rede-filtros input,.rede-filtros select')];
-    const vista=vistaDoRanking(sessao,rota);
     filtros.forEach((campo,i)=>{if(vista.filtros[i]!==undefined)campo.value=vista.filtros[i];});
     const areas=host.querySelector('.rede-agencias');
     areas.innerHTML=ag.map((a,i)=>'<div>'+avatar(a)+' <span><b>'+E(a.nome)+'</b><small>'+E([a.responsavel,a.endereco].filter(Boolean).join(' · '))+'</small></span><button class="btn-mini" data-empresa="'+i+'">Editar ficha</button></div>').join('')||'<p>Nenhuma imobiliária cadastrada.</p>';
@@ -184,7 +226,7 @@
       if(ficha){
         ficha.open=true;
         requestAnimationFrame(()=>{
-          if(!ficha.isConnected||location.hash!==rota)return;
+          if(!ficha.isConnected||painel.hidden||location.hash!==rota)return;
           const resumo=ficha.querySelector('summary');
           resumo.focus({preventScroll:true});
           const box=resumo.getBoundingClientRect();
@@ -194,13 +236,13 @@
         rank.insertAdjacentHTML('afterbegin','<p role="status">Este corretor não está no cadastro disponível.</p>');
       }
     }
-    host.onclick=e=>{
+    painel.onclick=e=>{
       const b=e.target.closest('button');if(!b)return;
       if(b.hasAttribute('data-atualizar')){render(host);return;}
-      if(b.dataset.novo)editar(b.dataset.novo,{});
       if(b.dataset.empresa!==undefined)editar('imobiliaria',ag[Number(b.dataset.empresa)]);
       if(b.dataset.pessoa)editar('corretor',roster.find(p=>p.id===b.dataset.pessoa));
     };
+    return editar;
     function editar(tipo,orig){
       const corretor=tipo==='corretor',novo=!orig.nome;
       const campo=(nome,label,max=100)=>'<label>'+label+'<input name="'+nome+'" maxlength="'+max+'" value="'+E(orig[nome])+'"></label>';
@@ -224,7 +266,7 @@
           if(d.has('removerFoto'))item.foto='';
           if(d.get('foto')?.size)item.foto=await fotoCompacta(d.get('foto'));
           await w.ComercialStore.salvar(item);ultimaConsulta=null;
-          if(host.isConnected)await render(host);
+          if(painel.isConnected)await render(host);
         }catch(err){form.querySelector('[role="alert"]').textContent=err.message;}finally{b.disabled=false;}
       };
     }

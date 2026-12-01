@@ -1,6 +1,14 @@
 .rede-comercial {padding:1rem;background:var(--card,#fff);color:inherit;border:1px solid #d6d9d0;border-radius:12px;margin-bottom:1rem}
 .rede-top,.rede-agencias>div,.rede-pessoa summary {display:flex;align-items:center;gap:.7rem}
 .rede-top{justify-content:space-between;flex-wrap:wrap}.rede-top p,.rede-top h2{margin:.25rem 0}
+.rede-titulo {min-width:0}
+.rede-alternar {display:inline-flex;align-items:center;gap:.55rem;min-height:44px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rede-alternar:focus-visible {outline:3px solid #728747;outline-offset:3px;border-radius:4px}
+.rede-seta {display:grid;place-items:center;width:1.55rem;height:1.55rem;border-radius:50%;background:#eff3e7;color:#405331}
+.rede-seta::before {content:"";width:.4rem;height:.4rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.rede-alternar[aria-expanded="true"] .rede-seta::before {transform:rotate(45deg)}
+.rede-alternar:hover .rede-seta {background:#dfe9cf}
+.rede-acoes {display:flex;flex-wrap:wrap;gap:.4rem}
 .rede-filtros,.rede-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.65rem;margin:1rem 0}
 .rede-filtros label,.rede-form label{display:grid;gap:.25rem;font-size:.85rem}
 .rede-form{padding:.9rem;background:#f4f5ee;color:#243021;border-radius:8px}
