@@ -1,6 +1,7 @@
 import './rede-domain.js';
 
 const D = globalThis.DiamondRedeDomain;
+export const ehCorretorIndividual = D.ehCorretorIndividual;
 const norm = v => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toLowerCase();
 const igual = (a,b) => norm(a) === norm(b);
 const loginDa = (u,login) => login && (u.usuario === login || (u.loginsAntigos || []).includes(login));
@@ -32,9 +33,9 @@ async function fichas(sb,tipo) {
 }
 function montar(usuarios,registros) {
   const agencias=D.agencias(registros,usuarios), pessoas=D.pessoas(registros,usuarios);
-  const contaDa = a => a?.id && usuarios.find(u=>u.papel==='corretor' && u.tipoCadastro!=='autonomo' && (u.imobiliariaId===a.id || loginDa(u,a.empresaUsuario)));
+  const contaDa = a => a?.id && usuarios.find(u=>u.papel==='corretor' && !ehCorretorIndividual(u) && (u.imobiliariaId===a.id || loginDa(u,a.empresaUsuario)));
   const agenciaDe = p => p.empresaUsuario && agencias.find(a=>a.empresaUsuario===p.empresaUsuario || loginDa(contaDa(a)||{},p.empresaUsuario));
-  const individual = p => usuarios.find(u=>u.papel==='corretor' && u.tipoCadastro==='autonomo' && u.corretorId===p.id);
+  const individual = p => usuarios.find(u=>u.papel==='corretor' && ehCorretorIndividual(u) && (u.corretorId===p.id || (!u.corretorId && loginDa(u,p.acessoUsuario))));
   const contaDe = r => r.tipo==='imobiliaria'?contaDa(r):(r.empresaUsuario?contaDa(agenciaDe(r)||{}):individual(r));
   const equipe = a => pessoas.filter(p=>agenciaDe(p)?.id===a.id);
   return {agencias,pessoas,contaDa,agenciaDe,individual,contaDe,equipe};
@@ -66,7 +67,10 @@ function referencias(r,u) {
   const nomes = [r.nome,...Object.entries(u?.corretorAliases||{}).filter(([,v])=>igual(v,r.nome)).map(([k])=>k)];
   if(r.tipo==='corretor') {
     for(const nome of nomes) for(const login of nomesLogin) vinculos.push({nome,empresaUsuario:login,empresa:u?.nome||''});
-    if(!r.empresaUsuario) vinculos.push({nome:r.nome,empresaUsuario:'rede-'+r.id,empresa:'Avulso'});
+    if(!r.empresaUsuario) {
+      // Reservas antigas sem ID podem identificar a origem pelo rótulo da época.
+      for(const empresa of ['Avulso','Autônomo','Corretor']) vinculos.push({nome:r.nome,empresaUsuario:'rede-'+r.id,empresa});
+    }
   }
   return {tipo:r.tipo,id:r.id,logins:[...new Set([r.empresaUsuario,...nomesLogin,...vinculos.map(v=>v.empresaUsuario)].filter(Boolean))],
     nomes:r.tipo==='imobiliaria'?[...new Set([r.nome,u?.nome,...vinculos.map(v=>v.nome)].filter(Boolean))]:[],vinculos};
@@ -83,7 +87,7 @@ function atualizarAlias(u,de,para) {
 export async function sincronizarElenco({sb,antes,depois,login,novoLogin,autor,renomeados=[]}) {
   const anterior=antes.find(u=>u.usuario===login);
   const conta=depois.find(u=>u.usuario===(novoLogin||login));
-  if(!anterior || !conta || conta.tipoCadastro==='autonomo')falha(400,'Confira a imobiliária deste elenco.');
+  if(!anterior || !conta || ehCorretorIndividual(conta))falha(400,'Confira a imobiliária deste elenco.');
   const registros=(await Promise.all([fichas(sb,'imobiliaria'),fichas(sb,'corretor')])).flat();
   const rede=montar(antes,registros),agencia=rede.agencias.find(a=>rede.contaDa(a)===anterior);
   if(!agencia)falha(409,'Atualize a imobiliária na aba Corretores.');
@@ -135,7 +139,7 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
       const proprio=r.tipo==='imobiliaria'||!r.empresaUsuario;
       const protecao=restricao(u,usr);
       return {id:r.id,tipo:r.tipo,nome:r.nome,telefone:r.telefone|| (proprio?u?.telefone:'') || '',instagram:r.instagram||'',endereco:r.endereco||'',responsavel:r.responsavel||'',
-        agenciaId:a?.id||'',empresa:a?.nome||r.empresa||'',vinculo:r.tipo==='corretor'?(r.empresaUsuario?'vinculado':'autonomo'):'',
+        agenciaId:a?.id||'',empresa:a?.nome||r.empresa||'',vinculo:r.tipo==='corretor'?(r.empresaUsuario?'vinculado':'individual'):'',
         login:proprio?u?.usuario||'':'',logoId:proprio?u?.logoId||'':'',temSenhaEquipe:!!(proprio&&u?.hashCorretores),
         acessoProtegido:protecao||(r.tipo==='imobiliaria'&&u?.usuario==='domo'&&usr.papel!=='admin'?'O administrador gerencia o login principal da Domo.':''),
         exclusaoProtegida:protecao||(r.tipo==='imobiliaria'&&u?.usuario==='domo'?'O login principal da Domo é protegido.':''),
@@ -166,7 +170,7 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
     const m=original && tipo==='corretor'?membro(u,original):null;
     // Algumas fichas antigas mudaram de imobiliária sem atualizar o elenco do login anterior.
     function retirarVinculos(exceto) {
-      for(const conta of usuarios.filter(x=>x.papel==='corretor' && x.tipoCadastro!=='autonomo' && x!==exceto)){
+      for(const conta of usuarios.filter(x=>x.papel==='corretor' && !ehCorretorIndividual(x) && x!==exceto)){
         const c=membro(conta,original);
         if(!c)continue;
         if(rede.pessoas.some(p=>p.id!==original.id && membro(conta,p)===c)) falha(409,'Há mais de uma ficha ligada ao mesmo nome nesta equipe. Confira os vínculos antes de retirar o corretor.');
@@ -189,7 +193,7 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
       if(equipe) conta.hashCorretores=guardaSenha(sha(equipe));
       if((senha && conta.hashCorretores && confereSenha(sha(senha),conta.hashCorretores).ok) || (equipe && confereSenha(sha(equipe),conta.hash).ok)) falha(400,'Escolha senhas diferentes para o responsável e a equipe.');
       conta.nome=alvo.nome;conta.telefone=alvo.telefone||'';conta.ativo=d.ativo!==false;
-      if(individual){conta.tipoCadastro='autonomo';conta.corretorId=id;conta.corretores=[{id,nome:alvo.nome,telefone:alvo.telefone||''}];}
+      if(individual){conta.tipoCadastro='corretor';conta.corretorId=id;conta.corretores=[{id,nome:alvo.nome,telefone:alvo.telefone||''}];}
       else {conta.imobiliariaId=id;conta.tipoCadastro='imobiliaria';}
       return conta;
     }
@@ -256,9 +260,11 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
         atualizarAgencia(original,conta);
         if(conta){conta.nome=alvo.nome;conta.telefone=alvo.telefone;}
       }else{
-        if(!['autonomo','vinculado'].includes(d.vinculo)) falha(400,'Escolha o vínculo do corretor.');
-        const agencia=d.vinculo==='vinculado'?rede.agencias.find(a=>a.id===d.agenciaId):null;
-        if(d.vinculo==='vinculado' && !agencia) falha(400,'Selecione uma imobiliária cadastrada.');
+        // Versões em cache podem enviar o nome anterior do vínculo.
+        const vinculo=d.vinculo==='autonomo'?'individual':d.vinculo;
+        if(!['individual','vinculado'].includes(vinculo)) falha(400,'Escolha o vínculo do corretor.');
+        const agencia=vinculo==='vinculado'?rede.agencias.find(a=>a.id===d.agenciaId):null;
+        if(vinculo==='vinculado' && !agencia) falha(400,'Selecione uma imobiliária cadastrada.');
         const destino=agencia&&rede.contaDa(agencia);
         if(agencia && agencia.ativo===false && rede.agenciaDe(original||{})?.id!==agencia.id) falha(409,'Esta imobiliária está inativa. Escolha uma imobiliária ativa.');
         if(restricao(destino,usr)) falha(403,restricao(destino,usr));

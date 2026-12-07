@@ -18,6 +18,25 @@ b.table('cfg').get('usuarios').push({usuario:'ninademo',nome:'Nina de teste',has
 b.table('comercial').set('cor-nina',{id:'cor-nina',tipo:'corretor',nome:'Nina de teste',empresaUsuario:'',acessoUsuario:'ninademo',_versao:1});
 b.table('comercial').set('cor-lia',{id:'cor-lia',tipo:'corretor',nome:'Lia de teste',telefone:'',empresaUsuario:'',_versao:1});
 b.table('propostas').set('p-lia',{id:'p-lia',corretorId:'cor-lia',corretor:'Lia de teste',criadoEm:'2026-09-09T12:00:00Z'});
+// Retoma a rede fictícia da prévia anterior. As credenciais de demonstração
+// continuam no fixture e não são exportadas no arquivo de retomada.
+if(process.env.DMD_PREVIA_REDE){
+ const {fichas,usuarios}=JSON.parse(fs.readFileSync(process.env.DMD_PREVIA_REDE,'utf8'));
+ const credenciais=b.table('cfg').get('usuarios');
+ b.table('cfg').set('usuarios',usuarios.map(({temSenhaEquipe,...dados})=>{
+   const conta=credenciais.find(c=>c.usuario===dados.usuario);
+   if(!conta)throw Error('Esta rede não corresponde às credenciais fictícias da prévia.');
+   return {...dados,hash:conta.hash,...(conta.hashCorretores?{hashCorretores:conta.hashCorretores}:{})};
+ }));
+ for(const [id,r] of b.table('comercial'))if(['imobiliaria','corretor'].includes(r.tipo))b.table('comercial').delete(id);
+ for(const ficha of fichas)b.table('comercial').set(ficha.id,ficha);
+}
+if(pg){
+ await pg.db.query("insert into public.dmd_kv(store,key,valor) values('cfg','usuarios',$1)",[JSON.stringify(b.table('cfg').get('usuarios'))]);
+ await pg.migrarPerfis();
+ const {rows}=await pg.db.query("select valor from public.dmd_kv where store='cfg' and key='usuarios'");
+ b.table('cfg').set('usuarios',rows[0].valor);
+}
 const session={usuario:'domo',senhaHash:'fake',nome:'Domo',papel:'corretor',ehMaster:true,temSenhaEquipe:true,corretores:[{nome:'Teste'}],corretorAtivo:{nome:'Teste'},empresa:'Domo'};
 b.table('propostas').set('p-teste-scp',{id:'p-teste-scp',unidadeId:'u-2',unidade:'2',cliente:'Cliente de teste',clienteTel:'',corretor:'Corretor original',corretorUsuario:'domo',corretorEmpresa:'Domo',neg:270000.45,forma:'scp',formaLabel:'SCP',leadId:'lead-teste',criadoEm:'2026-07-20T15:00:00Z',inp:{desc10:true,p12:true,corr:2}});
 b.table('propostas').set('p-teste-comum',{id:'p-teste-comum',unidadeId:'u-1',unidade:'1',cliente:'Cliente de teste',corretor:'Teste',corretorUsuario:'domo',neg:300000,forma:'perso',formaLabel:'Personalizado',leadId:'lead-teste',criadoEm:'2026-09-09T15:00:00Z',inp:{entradaPct:20,finalPct:30,nParcelas:24,chavesMes:36,dataProposta:'2026-09-09',diaVenc:10}});

@@ -303,7 +303,7 @@
     const semContato=ctx.corretores.filter(p=>ids.includes(p.id)&&!orientados.has(p.id)&&!programados.has(p.id));
     const fila=lista(dados.aContatar,ctx)+(!ctx.dono&&!ctx.parceiro&&semContato.length?
       '<details><summary>Sem contato ou agendamento no período ('+semContato.length+')</summary>'+
-      semContato.map(p=>'<button class="gc-row" data-contatar="'+esc(p.id)+'"><span>'+esc(p.nome)+'<small>'+esc(p.empresa||'Avulso')+'</small></span><span>Agendar</span></button>').join('')+'</details>':'');
+      semContato.map(p=>'<button class="gc-row" data-contatar="'+esc(p.id)+'"><span>'+esc(p.nome)+'<small>'+esc(p.empresa||'Corretor')+'</small></span><span>Agendar</span></button>').join('')+'</details>':'');
     const cards=[
       ['contact','contatados','Corretores contatados',dados.contatados.length,dados.contatados.map(p=>esc(p.nome)).join('<br>')],
       ['phone','fila','Corretores a contatar',programados.size,fila],

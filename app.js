@@ -237,7 +237,7 @@
                         ? '<span class="tag-master" title="você entrou com a senha de master">🔑</span>'
                           + (STORE.ehDomo() ? ' <a href="#" id="topo-trocar" class="topo-acao">trocar</a>' : '')
                         : ' <a href="#" id="topo-trocar" class="topo-acao">trocar</a>')
-                    : '') + (u.ehMaster && u.tipoCadastro!=='autonomo' ? ' <a href="#" id="topo-equipe" class="topo-acao">equipe</a>' : '')}</span>
+                    : '') + (u.ehMaster && u.tipoCadastro!=='corretor' ? ' <a href="#" id="topo-equipe" class="topo-acao">equipe</a>' : '')}</span>
                  <button class="btn-mini" id="btn-sair">sair</button>` : ''}
         </div>
       </div>${window.DiamondNavegacao?.html({allowed:!!u && STORE.podeVerPainel(),isAdmin:STORE.isAdmin(),comercial:!!window.ComercialStore?.podeAcessar(),hash:location.hash||'#/home'})||''}`;
@@ -433,7 +433,7 @@
   // O 1º corretor é o MASTER (responsável): não pode ser removido pela empresa (só pelo admin).
   function vGerenciarCorretores() {
     if (STORE.isAdmin()) { location.hash = '#/admin/corretores'; render(); return; } // admin usa o painel completo
-    if (!(STORE.getUser() || {}).ehMaster || STORE.getUser().tipoCadastro==='autonomo') { location.hash='#/home'; toast('Esta conta não gerencia equipe.', true); return; } // servidor também barra
+    if (!(STORE.getUser() || {}).ehMaster || STORE.getUser().tipoCadastro==='corretor') { location.hash='#/home'; toast('Esta conta não gerencia equipe.', true); return; } // servidor também barra
     _painelEquipe = true;
     $('#topo').innerHTML = '';
     const u = STORE.getUser() || {};
@@ -2835,7 +2835,7 @@
     tab = tab && tabs.some(([id]) => id === tab) ? tab : tabs[0][0]; // aba não permitida p/ o papel → 1ª disponível
     app().innerHTML = `
       <div class="admin dv-workspace" data-area="${tab}">
-        ${tab==='painel'?'':(window.DiamondVisual?.heading(tab,tabs.find(([id])=>id===tab)[1],({vendas:'Consulte compradores e a situação de cada unidade.',historico:'Condições originais, documentos e histórico de propostas.',clientes:'Cadastros, atendimento e próximos contatos.',negociacoes:'Decisões e próximos passos da equipe Domo.',envios:'Documentos compartilhados e acompanhamento dos retornos.',reservas:'Pedidos, prazos e decisões de reserva.',vagas:'Disponibilidade e vínculos das vagas de garagem.',corretores:'Imobiliárias, corretores autônomos e equipes de vendas.',unidades:'Tabela comercial, disponibilidade e informações das unidades.',predio:'Fotos, plantas e apresentação do empreendimento.',config:'Condições comerciais e preferências do sistema.',saude:'Sincronização e disponibilidade dos serviços.'})[tab]||'Gestão Diamond','<a class="btn-mini" href="#/admin/painel">Voltar ao painel</a>')||'')}
+        ${tab==='painel'?'':(window.DiamondVisual?.heading(tab,tabs.find(([id])=>id===tab)[1],({vendas:'Consulte compradores e a situação de cada unidade.',historico:'Condições originais, documentos e histórico de propostas.',clientes:'Cadastros, atendimento e próximos contatos.',negociacoes:'Decisões e próximos passos da equipe Domo.',envios:'Documentos compartilhados e acompanhamento dos retornos.',reservas:'Pedidos, prazos e decisões de reserva.',vagas:'Disponibilidade e vínculos das vagas de garagem.',corretores:'Imobiliárias, equipes e acessos de corretores.',unidades:'Tabela comercial, disponibilidade e informações das unidades.',predio:'Fotos, plantas e apresentação do empreendimento.',config:'Condições comerciais e preferências do sistema.',saude:'Sincronização e disponibilidade dos serviços.'})[tab]||'Gestão Diamond','<a class="btn-mini" href="#/admin/painel">Voltar ao painel</a>')||'')}
         <div id="aba-corpo"></div>
       </div>`;
     ({ painel: () => abrirRecursos('painel', () => window.DiamondGestao.render({compradorVenda})), unidades: aUnidades, predio: aPredio, config: aConfig, corretores: aCorretores, clientes: aClientes, historico: aHistorico, envios: aEnvios, negociacoes: () => window.DiamondNegociacoes.render(), saude: aSaude, vendas: aVendas, reservas: () => window.DiamondReservas.render(), vagas: aVagas }[tab] || (soDomo ? aVendas : aUnidades))();
@@ -4229,7 +4229,7 @@
       // login único de corretor: entrou mas ainda não clicou no nome → seletor geral
       if (_u._universal && !(_u.corretorAtivo && _u.corretorAtivo.nome)) { vEscolherCorretorUniversal(); return; }
       // master de 1º acesso: explica as 2 senhas e cria a da equipe antes de qualquer coisa
-      if (_u.ehMaster && _u.tipoCadastro!=='autonomo' && !_u.temSenhaEquipe && !STORE.ehCoordenador?.()) { vPrimeiroAcessoMaster(); return; }
+      if (_u.ehMaster && _u.tipoCadastro!=='corretor' && !_u.temSenhaEquipe && !STORE.ehCoordenador?.()) { vPrimeiroAcessoMaster(); return; }
       const _cors = (_u.corretores || []).filter((c) => (c.nome || '').trim());
       if (_u.ehMaster) {
         // entrou com a senha do master → ele É o 1º corretor (responsável); não passa pelo seletor

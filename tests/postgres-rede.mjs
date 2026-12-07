@@ -7,6 +7,8 @@ export async function postgresRede(){
   await db.exec("create role anon; create role authenticated; create role service_role; create table public.dmd_kv(store text not null,key text not null,valor jsonb,atualizado_em timestamptz,primary key(store,key));");
   const sql=await fs.readFile(new URL('../supabase/migrations/20261207190000_cadastro_rede.sql',import.meta.url),'utf8');
   await db.exec(sql);
+  const conversao=await fs.readFile(new URL('../supabase/migrations/20261207193000_perfil_corretor_individual.sql',import.meta.url),'utf8');
+  const migrarPerfis=()=>db.exec(conversao);
   // As demais rotas do backend de teste usam os mapas de helpers.mjs. Espelhamos
   // seus dados fictícios antes da transação e devolvemos as duas coleções gravadas.
   async function confirmar(table,p){
@@ -25,5 +27,5 @@ export async function postgresRede(){
       return {data};
     });}catch(e){return {error:{message:e.message}};}
   }
-  return {db,confirmar};
+  return {db,confirmar,migrarPerfis};
 }

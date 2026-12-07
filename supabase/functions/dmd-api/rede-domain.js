@@ -23,7 +23,9 @@
     if (!/^[a-z0-9._]{1,30}$/i.test(s)) throw Error('Informe o @ do perfil do Instagram.');
     return s.toLowerCase();
   }
-  const equipes = usuarios => usuarios.filter(u => u && !['admin','cliente'].includes(u.papel) && u.usuario && u.tipoCadastro !== 'autonomo');
+  // Reconhece as credenciais individuais criadas antes da migração do perfil.
+  const ehCorretorIndividual = u => u?.tipoCadastro==='corretor' || u?.tipoCadastro==='autonomo';
+  const equipes = usuarios => usuarios.filter(u => u && !['admin','cliente'].includes(u.papel) && u.usuario && !ehCorretorIndividual(u));
   function agencias(registros=[],usuarios=[]) {
     const cad = registros.filter(r => r.tipo==='imobiliaria').map(r=>{
       const conta=equipes(usuarios).find(u=>u.imobiliariaId===r.id || (u.loginsAntigos||[]).includes(r.empresaUsuario));
@@ -44,8 +46,9 @@
       if (c.id ? cad.some(r=>r.id===c.id) : vinculos.some(v=>hist.has(chave(v.empresaUsuario,v.nome)))) continue;
       out.push({id:c.id||idLegado('cor',u.usuario,c.nome),tipo:'corretor',legado:true,nome:c.nome,empresaUsuario:u.usuario,empresa:u.nome,telefone:c.telefone||'',vinculos});
     }
-    for (const u of usuarios.filter(u=>u.tipoCadastro==='autonomo' && u.corretorId)) {
-      if (!out.some(p=>p.id===u.corretorId)) out.push({id:u.corretorId,tipo:'corretor',nome:u.nome,telefone:u.telefone||'',empresaUsuario:'',acessoUsuario:u.usuario});
+    for (const u of usuarios.filter(u=>ehCorretorIndividual(u) && u.usuario)) {
+      const temFicha=out.some(p=>p.id===u.corretorId || (!u.corretorId && !p.empresaUsuario && p.acessoUsuario===u.usuario));
+      if (!temFicha) out.push({id:u.corretorId||idLegado('cor',u.usuario),tipo:'corretor',nome:u.nome||u.usuario,telefone:u.telefone||'',empresaUsuario:'',acessoUsuario:u.usuario});
     }
     return out.sort(porNome);
   }
@@ -104,5 +107,5 @@
     linhas.sort((a,b)=>b[ordem].length-a[ordem].length||b[secundaria].length-a[secundaria].length||porNome(a.pessoa,b.pessoa));
     return {linhas,semAtribuicao};
   }
-  root.DiamondRedeDomain={instagram,agencias,pessoas,enviosConfirmados,ranking,chave};
+  root.DiamondRedeDomain={ehCorretorIndividual,instagram,agencias,pessoas,enviosConfirmados,ranking,chave};
 })(typeof window!=='undefined'?window:globalThis);

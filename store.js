@@ -61,8 +61,14 @@ const STORE = (() => {
 
   // ---------- sessão (localStorage = manter conectado; sessionStorage = só nesta aba) ----------
   function getUser() {
-    try { const s = sessionStorage.getItem(K.user); if (s) return JSON.parse(s); } catch (e) {}
-    return lsGet(K.user, null);
+    let daAba;
+    try {daAba=JSON.parse(sessionStorage.getItem(K.user));} catch {}
+    const user=daAba||lsGet(K.user,null);
+    if(user?.tipoCadastro==='autonomo'){
+      user.tipoCadastro='corretor';
+      try {(daAba?sessionStorage:localStorage).setItem(K.user,JSON.stringify(user));} catch {}
+    }
+    return user;
   }
   let disponibilidadeLive;
   let disponibilidadeValidada = false;

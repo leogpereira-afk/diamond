@@ -10,66 +10,91 @@
     if(!host)return;
     const somenteConsulta=host.dataset.consulta==='true';
     const consulta = p => STORE.api('cadastroRede',p);
-    const estado={vista:'contas',busca:'',vinculo:'',agencia:'',acesso:''};
+    const estado={vista:'imobiliarias',busca:'',acesso:''};
+    const abertas=new Set(),expansaoBusca=new Map(),equipes=new Map();
     let base,versao=0,busy=false,abertoPor=null;
     host.className='cr-diretorio';
     host.innerHTML=`<header class="cr-top"><div><h2>Cadastros e acessos</h2></div>
       <div class="cr-cadastrar"${somenteConsulta?' hidden':''}><button type="button" class="btn-mini" data-novo="imobiliaria">Cadastrar imobiliária</button><button type="button" class="btn-lime" data-novo="corretor">Cadastrar corretor</button></div></header>
-      <nav class="cr-vistas" aria-label="Consultar a rede"><button type="button" data-vista="contas" aria-pressed="true">${icon('empresa')}Imobiliárias e autônomos</button><button type="button" data-vista="pessoas" aria-pressed="false">${icon('pessoa')}Ver corretores</button></nav>
+      <nav class="cr-vistas" aria-label="Consultar a rede"><button type="button" data-vista="imobiliarias" aria-pressed="true">${icon('empresa')}Imobiliárias</button><button type="button" data-vista="corretores" aria-pressed="false">${icon('pessoa')}Corretores</button></nav>
       <div class="cr-filtros"></div><p class="cr-aviso" role="status" aria-live="polite"></p><div class="cr-listas"></div><dl class="cr-indicadores" aria-label="Resumo da rede"></dl>
       <dialog class="cr-dialog" aria-labelledby="cr-dialog-titulo"></dialog>`;
     const $ = selector=>host.querySelector(selector), dialog=$('dialog');
     const lista=$('.cr-listas'), aviso=$('.cr-aviso');
     const msg = s => {aviso.textContent=s;};
     const registros=()=>[...base.agencias,...base.pessoas];
-    const autonomos=()=>base.pessoas.filter(r=>r.vinculo==='autonomo');
-    const selecionado=id=>registros().find(r=>r.id===id);
-    const grupoDe=r=>r.tipo==='imobiliaria'?'Imobiliária':r.vinculo==='autonomo'?'Autônomo':'Vinculado';
-    function filtrar() {
-      const busca=norm(estado.busca.trim());
-      const aceita=r=>(!busca||[r.nome,r.empresa,r.login,r.telefone].some(v=>norm(v).includes(busca)))&&(!estado.acesso||r.situacao===estado.acesso);
-      if(estado.vista==='contas') return [['Imobiliárias',base.agencias.filter(aceita)],['Corretores autônomos',autonomos().filter(aceita)]];
-      return [['Corretores',base.pessoas.filter(r=>aceita(r)&&(!estado.vinculo||r.vinculo===estado.vinculo)&&(!estado.agencia||r.agenciaId===estado.agencia))]];
-    }
-    function linha(r) {
-      const nome=r.nome,empresa=r.tipo==='imobiliaria',conta=empresa||r.vinculo==='autonomo';
-      const sub=empresa?[plural(r.total,'corretor','corretores'),r.login && 'Login '+r.login]:r.vinculo==='autonomo'?['Autônomo',r.login&&'Login '+r.login]:[r.empresa,r.titular?'Responsável pela equipe':'Vinculado'];
-      const iniciais=nome.split(/\s+/).slice(0,2).map(n=>n.charAt(0)).join('').toLocaleUpperCase('pt-BR');
+    const individuais = () => base.pessoas.filter(r=>r.vinculo!=='vinculado');
+    const selecionado = id=>registros().find(r=>r.id===id);
+    const grupoDe = r=>r.tipo==='imobiliaria'?'Imobiliária':'Corretor';
+    const combina = (r,termo)=>!termo || [r.nome,r.empresa,r.login,r.telefone].some(v=>norm(v).includes(termo));
+    const mesmaSituacao = r=>!estado.acesso || r.situacao===estado.acesso;
+
+    function linha(r,expandida=false,naEquipe=false) {
+      const empresa=r.tipo==='imobiliaria', individual=r.vinculo!=='vinculado';
+      const login=r.login && 'Login '+r.login;
+      const sub=empresa ? [plural(r.total,'corretor','corretores'),login] :
+        [r.titular?'Responsável pela equipe':'',individual?login:(naEquipe?'':r.empresa),r.telefone];
+      const iniciais=r.nome.split(/\s+/).slice(0,2).map(n=>n.charAt(0)).join('').toLocaleUpperCase('pt-BR');
       return `<article class="cr-linha" data-id="${E(r.id)}"><span class="cr-avatar ${empresa?'cr-avatar-empresa':''}" aria-hidden="true">${E(iniciais)}</span>
-        <div class="cr-ident"><h4>${E(nome)}</h4><p>${E(sub.filter(Boolean).join(' · '))}</p></div>
+        <div class="cr-ident"><h4>${E(r.nome)}</h4>${sub.some(Boolean)?`<p>${E(sub.filter(Boolean).join(' · '))}</p>`:''}</div>
         <span class="cr-status ${r.situacao==='Acesso ativo'?'cr-ativo':['Sem acesso','Senha pendente'].includes(r.situacao)?'cr-pendente':''}">${E(r.situacao)}</span>
-        <div class="cr-atalhos">${empresa?'<button type="button" data-acao="equipe">Ver equipe</button>':''}${conta&&!somenteConsulta?`<button type="button" data-acao="acesso"${r.acessoProtegido?' disabled title="'+E(r.acessoProtegido)+'"':''}>Gerenciar acesso</button>`:''}
-        <details class="cr-menu"${somenteConsulta?' hidden':''}><summary aria-label="Ações para ${E(nome)}">Ações <span aria-hidden="true">▾</span></summary><div>
+        <div class="cr-atalhos">${empresa?`<button type="button" data-acao="equipe" aria-expanded="${expandida}" aria-controls="cr-equipe-${E(r.id)}">${expandida?'Recolher equipe':'Ver equipe'}</button>`:''}
+        ${(empresa||individual)&&!somenteConsulta?`<button type="button" data-acao="acesso"${r.acessoProtegido?' disabled title="'+E(r.acessoProtegido)+'"':''}>Gerenciar acesso</button>`:''}
+        <details class="cr-menu"${somenteConsulta?' hidden':''}><summary aria-label="Ações para ${E(r.nome)}">Ações <span aria-hidden="true">▾</span></summary><div>
           <button type="button" data-acao="editar">Editar cadastro</button>
           <button type="button" class="cr-perigo-texto" data-acao="excluir"${r.exclusaoProtegida?' disabled title="'+E(r.exclusaoProtegida)+'"':''}>Excluir cadastro</button></div></details></div></article>`;
     }
+    function empresaComEquipe(a,termo) {
+      const membros=equipes.get(a.id);
+      const buscaNaEquipe=!!termo && !combina(a,termo);
+      const aberta=expansaoBusca.get(a.id) ?? (abertas.has(a.id)||buscaNaEquipe);
+      const visiveis=buscaNaEquipe?membros.filter(p=>combina(p,termo)):membros;
+      return `<div class="cr-empresa">${linha(a,aberta)}<section class="cr-equipe" id="cr-equipe-${E(a.id)}" aria-label="Equipe de ${E(a.nome)}"${aberta?'':' hidden'}>${aberta?`
+        <div class="cr-equipe-top"><h4>Equipe</h4>${somenteConsulta?'':`<button type="button" class="btn-mini" data-adicionar="${E(a.id)}">Adicionar corretor</button>`}</div>
+        ${visiveis.length?visiveis.map(p=>linha(p,false,true)).join(''):'<p class="cr-vazio">Nenhum corretor cadastrado nesta imobiliária.</p>'}`:''}</section></div>`;
+    }
+    function grupo(titulo,rows,renderRow,vazio){
+      return `<section class="cr-grupo"><header><h3>${titulo}</h3><span aria-label="${rows.length} registros">${rows.length}</span></header>${rows.length?rows.map(renderRow).join(''):`<p class="cr-vazio">${vazio}</p>`}</section>`;
+    }
     function listar() {
       if(!base)return;
-      const grupos=filtrar();
-      lista.innerHTML=grupos.map(([titulo,rows])=>`<section class="cr-grupo"><header><h3>${titulo}</h3><span aria-label="${rows.length} registros">${rows.length}</span></header>${rows.length?rows.map(linha).join(''):'<p class="cr-vazio">Nenhum cadastro encontrado nesta lista.</p>'}</section>`).join('');
-      const contas=[...base.agencias,...autonomos()];
+      const termo=norm(estado.busca.trim()),pessoas=individuais();
+      if(estado.vista==='imobiliarias'){
+        const agencias=base.agencias.filter(a=>mesmaSituacao(a)&&(combina(a,termo)||equipes.get(a.id).some(p=>combina(p,termo))));
+        lista.innerHTML=grupo('Imobiliárias',agencias,a=>empresaComEquipe(a,termo),'Nenhuma imobiliária encontrada.');
+        // Fichas importadas podem apontar para uma imobiliária que já saiu da rede.
+        const pendentes=base.pessoas.filter(p=>p.vinculo==='vinculado'&&!equipes.has(p.agenciaId)&&mesmaSituacao(p)&&combina(p,termo));
+        if(pendentes.length)lista.insertAdjacentHTML('beforeend',grupo('Corretores com imobiliária a confirmar',pendentes,p=>linha(p),''));
+      }else{
+        lista.innerHTML=grupo('Corretores',pessoas.filter(r=>mesmaSituacao(r)&&combina(r,termo)),p=>linha(p),'Nenhum corretor encontrado.');
+      }
+    }
+    function indicadores() {
+      const pessoas=individuais(),contas=[...base.agencias,...pessoas];
       $('.cr-indicadores').innerHTML=[
-        ['Imobiliárias',base.agencias.length],['Autônomos',autonomos().length],
+        ['Imobiliárias',base.agencias.length],['Corretores individuais',pessoas.length],
         ['Corretores cadastrados',base.pessoas.length],['Acessos ativos',contas.filter(r=>r.situacao==='Acesso ativo').length],
         ['Equipes sem senha definida',base.agencias.filter(a=>a.situacao==='Acesso ativo'&&!a.temSenhaEquipe).length]
       ].map(([label,n])=>`<div><dt>${label}</dt><dd>${n}</dd></div>`).join('');
-      const total=grupos.reduce((n,g)=>n+g[1].length,0);
-      lista.setAttribute('aria-label',`${plural(total,'cadastro encontrado','cadastros encontrados')}`);
     }
     function filtros() {
       if(!base)return;
-      const pessoas=estado.vista==='pessoas';
-      $('.cr-filtros').innerHTML=`<label class="cr-busca">Buscar ${pessoas?'corretor':'cadastro'}<input type="search" data-filtro="busca" placeholder="${pessoas?'Nome do corretor ou imobiliária':'Nome ou login'}" value="${E(estado.busca)}"></label>
-        ${pessoas?`<label>Vínculo<select data-filtro="vinculo">${opt('','Todos',estado.vinculo)}${opt('vinculado','Vinculado a imobiliária',estado.vinculo)}${opt('autonomo','Autônomo',estado.vinculo)}</select></label>
-        <label>Imobiliária<select data-filtro="agencia"${estado.vinculo==='autonomo'?' disabled':''}>${opt('','Todas',estado.agencia)}${base.agencias.map(a=>opt(a.id,a.nome,estado.agencia)).join('')}</select></label>`:''}
-        <label>Situação<select data-filtro="acesso">${['','Acesso ativo',...(pessoas?['Senha pendente']:[]),'Sem acesso','Acesso bloqueado','Inativo'].map(v=>opt(v,v||'Todas as situações',estado.acesso)).join('')}</select></label>
-        <button type="button" class="cr-limpar" data-limpar${estado.busca||estado.vinculo||estado.agencia||estado.acesso?'':' hidden'}>Limpar filtros</button>`;
+      const empresas=estado.vista==='imobiliarias';
+      $('.cr-filtros').innerHTML=`<label class="cr-busca">${empresas?'Buscar imobiliária ou membro da equipe':'Buscar corretor'}<input type="search" data-filtro="busca" placeholder="${empresas?'Nome da imobiliária, do corretor ou login':'Nome, telefone ou login'}" value="${E(estado.busca)}"></label>
+        <label>${empresas?'Situação da imobiliária':'Situação do acesso'}<select data-filtro="acesso">${['','Acesso ativo','Sem acesso','Acesso bloqueado','Inativo'].map(v=>opt(v,v||'Todas as situações',estado.acesso)).join('')}</select></label>
+        <button type="button" class="cr-limpar" data-limpar${estado.busca||estado.acesso?'':' hidden'}>Limpar filtros</button>`;
       host.querySelectorAll('[data-vista]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vista===estado.vista)));
       listar();
     }
-    function mudarVista(vista,agencia='') {
-      Object.assign(estado,{vista,busca:'',vinculo:agencia?'vinculado':'',agencia,acesso:''});
-      msg('');filtros();
+    function definirVista(vista) {
+      Object.assign(estado,{vista,busca:'',acesso:''});
+      expansaoBusca.clear();
+    }
+    function focarEquipe(id) {
+      lista.querySelector(`[aria-controls="cr-equipe-${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+    }
+    function mostrarEquipe(id) {
+      definirVista('imobiliarias');abertas.add(id);msg('');filtros();focarEquipe(id);
     }
     async function carregar(mensagem='') {
       const token=++versao;
@@ -78,8 +103,11 @@
         const res=await consulta({operacao:'listar'});
         if(token!==versao||!host.isConnected)return;
         if(!Array.isArray(res.agencias)||!Array.isArray(res.pessoas)) throw Error('A consulta devolveu uma lista incompleta.');
-        base=res;host.querySelectorAll('[data-novo]').forEach(b=>b.disabled=false);
-        filtros();msg(mensagem);
+        base=res;equipes.clear();
+        for(const a of base.agencias)equipes.set(a.id,[]);
+        for(const p of base.pessoas)equipes.get(p.agenciaId)?.push(p);
+        host.querySelectorAll('[data-novo]').forEach(b=>b.disabled=false);
+        filtros();indicadores();msg(mensagem);
       }catch(e){
         if(token!==versao||!host.isConnected)return;
         msg(mensagem);
@@ -105,7 +133,7 @@
         ${campo('senha',empresa?'Senha do responsável':'Senha individual','','password',`autocomplete="new-password" minlength="6" maxlength="160" ${!nova&&!r?.possuiConta?'required':''} placeholder="${r?.possuiConta?'Manter a senha atual':'Mínimo de 6 caracteres'}"`)}
         ${empresa?campo('senhaEquipe','Senha da equipe (opcional)','','password','minlength="6" maxlength="160" autocomplete="new-password" placeholder="Mínimo de 6 caracteres"'):''}</div>`;
     }
-    async function enviar(form,payload,feito,r) {
+    async function enviar(form,payload,feito,r,aoConfirmar) {
       if(busy)return;
       busy=true;
       const botoes=[...form.querySelectorAll('button')];botoes.forEach(b=>b.disabled=true);
@@ -119,33 +147,32 @@
           throw Error(res.mensagem||'A alteração não foi confirmada.');
         }
         if(res.ok!==true)throw Error('O servidor não confirmou a alteração. Atualize a lista.');
-        busy=false;dialog.close();w.DiamondRede?.invalidar();await carregar(feito);
+        busy=false;dialog.close();aoConfirmar?.();w.DiamondRede?.invalidar();await carregar(feito);
         if(host.isConnected){atualizarResultados?.();STORE.pull().catch(()=>{});}
       }catch(e){
         erro.textContent=e.message;
         if([404,409].includes(e.status)&&/mudou|removido/.test(e.message))erro.insertAdjacentHTML('beforeend',' <button type="button" class="btn-mini" data-reler>Atualizar lista</button>');
       }finally{busy=false;botoes.forEach(b=>b.disabled=false);form.removeAttribute('aria-busy');}
     }
-    function editor(tipo,r) {
+    function editor(tipo,r,agenciaInicial='') {
       const empresa=tipo==='imobiliaria',novo=!r,id=r?.id||crypto.randomUUID();
       const titulo=(novo?'Cadastrar ':'Editar ')+(empresa?'imobiliária':'corretor');
-      const rel=r?.vinculo||'vinculado';
-      const opcoes=base.agencias.map(a=>opt(a.id,a.nome,r?.agenciaId||estado.agencia)).join('');
+      const pendente=r?.vinculo==='vinculado' && !r.agenciaId;
+      const agenciaId=pendente?'@pendente':r?.agenciaId||agenciaInicial;
+      const opcoes=base.agencias.map(a=>opt(a.id,a.nome,agenciaId)).join('');
       const form=janela(titulo,`<div class="cr-campos">${campo('nome',empresa?'Nome da imobiliária':'Nome completo',r?.nome,'text',`required maxlength="${empresa?100:60}" autofocus`)}
         ${campo('telefone','Telefone',r?.telefone,'tel','maxlength="32"')}${empresa?campo('responsavel','Nome do responsável',r?.responsavel):''}</div>
-        ${empresa?'':`<fieldset class="cr-vinculos"><legend>Vínculo do corretor</legend><label><input type="radio" name="vinculo" value="vinculado" ${rel==='vinculado'?'checked':''}>Vinculado a imobiliária</label><label><input type="radio" name="vinculo" value="autonomo" ${rel==='autonomo'?'checked':''}>Autônomo</label></fieldset>
-          <label data-agencia>Imobiliária<select name="agenciaId"><option value="">Selecione a imobiliária</option>${opcoes}</select></label>`}
+        ${empresa?'':`<label>Imobiliária (opcional)<select name="agenciaId">${pendente?opt('@pendente','Confirme a imobiliária',agenciaId):''}${opt('','Sem imobiliária',agenciaId)}${opcoes}</select></label>`}
         ${novo?`<details data-login-novo><summary>Configurar acesso agora</summary>${senhas(null,empresa,true)}</details>`:''}
         <details><summary>Dados complementares</summary><div class="cr-campos">${campo('instagram','Instagram',r?.instagram,'text','maxlength="100"')}${empresa?campo('endereco','Endereço',r?.endereco,'text','maxlength="220"'):''}<label>Foto de perfil<input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label>${novo?'':'<label class="cr-check"><input type="checkbox" name="removerFoto"> Remover foto atual</label>'}</div></details>
         ${r?.situacao==='Inativo'?'<label class="cr-check"><input type="checkbox" name="reativar"> Reativar cadastro</label>':''}`,salvarBtn(novo?'Criar cadastro':'Salvar alterações'));
       const ajustar=()=>{
-        const vinculado=!empresa && form.elements.vinculo.value==='vinculado';
-        const a=form.querySelector('[data-agencia]');
-        if(a){a.hidden=!vinculado;form.elements.agenciaId.disabled=!vinculado;form.elements.agenciaId.required=vinculado;}
+        const vinculado=!empresa && !!form.elements.agenciaId.value;
         const box=form.querySelector('[data-login-novo]');
         if(box){box.hidden=vinculado;box.querySelectorAll('input').forEach(i=>i.disabled=vinculado);}
       };
-      ajustar();form.querySelectorAll('[name=vinculo]').forEach(el=>el.onchange=ajustar);
+      ajustar();
+      if(!empresa)form.elements.agenciaId.onchange=ajustar;
       form.elements.nome.focus();
       form.onsubmit=async e=>{
         e.preventDefault();if(busy)return;
@@ -154,10 +181,15 @@
         dados.reativar=data.has('reativar');
         const file=data.get('foto');
         try{
+          if(dados.agenciaId==='@pendente')throw Error('Selecione a imobiliária ou escolha Sem imobiliária.');
+          if(!empresa)dados.vinculo=dados.agenciaId?'vinculado':'individual';
           if(data.has('removerFoto'))dados.foto='';
           if(file?.size)dados.foto=await w.DiamondRede.fotoCompacta(file);
           if(dados.senha&&!dados.login)throw Error('Informe um login para usar a senha.');
-          await enviar(form,{operacao:'salvar',id,revisao:r?.revisao,dados},novo?'Cadastro criado.':'Cadastro atualizado.',r);
+          await enviar(form,{operacao:'salvar',id,revisao:r?.revisao,dados},novo?'Cadastro criado.':'Cadastro atualizado.',r,()=>{
+            definirVista(empresa||dados.agenciaId?'imobiliarias':'corretores');
+            if(dados.agenciaId)abertas.add(dados.agenciaId);
+          });
         }catch(err){form.querySelector('.cr-erro').textContent=err.message;}
       };
     }
@@ -191,17 +223,16 @@
     function bloqueio(r,res) {
       const historico=res.motivo==='historico',inativar=historico && r.ativo;
       const form=janela('Cadastro com vínculos',`<h3>${E(r.nome)}</h3><p>${E(res.mensagem)}</p>`,inativar?salvarBtn('Inativar cadastro'):!historico?salvarBtn('Ver equipe'):'');
-      form.onsubmit=e=>{e.preventDefault();if(!historico){fechar();mudarVista('pessoas',r.id);return;}
+      form.onsubmit=e=>{e.preventDefault();if(!historico){fechar();mostrarEquipe(r.id);return;}
         if(inativar)enviar(form,{operacao:'inativar',id:r.id,revisao:r.revisao},'Cadastro inativado. O histórico está disponível.',r);};
     }
     host.addEventListener('input',e=>{
       if(e.target.dataset.filtro!=='busca')return;
-      estado.busca=e.target.value;listar();$('[data-limpar]').hidden=!(estado.busca||estado.vinculo||estado.agencia||estado.acesso);
+      estado.busca=e.target.value;expansaoBusca.clear();listar();$('[data-limpar]').hidden=!(estado.busca||estado.acesso);
     });
     host.addEventListener('change',e=>{
       const f=e.target.dataset.filtro;
       if(!f||f==='busca')return;estado[f]=e.target.value;
-      if(f==='vinculo'&&estado.vinculo==='autonomo')estado.agencia='';
       filtros();host.querySelector(`[data-filtro="${f}"]`)?.focus();
     });
     host.addEventListener('click',e=>{
@@ -211,12 +242,18 @@
       if(b.hasAttribute('data-reler')){fechar();carregar();return;}
       if(b.hasAttribute('data-atualizar')){carregar();return;}
       if(!base)return;
-      if(b.dataset.vista){mudarVista(b.dataset.vista);return;}
-      if(b.hasAttribute('data-limpar')){mudarVista(estado.vista);$('[data-filtro=busca]').focus();return;}
+      if(b.dataset.vista){definirVista(b.dataset.vista);msg('');filtros();return;}
+      if(b.hasAttribute('data-limpar')){definirVista(estado.vista);filtros();$('[data-filtro=busca]').focus();return;}
+      if(b.dataset.adicionar){abertoPor=b;editor('corretor',null,b.dataset.adicionar);return;}
       if(b.dataset.novo){abertoPor=b;editor(b.dataset.novo);return;}
       const acao=b.dataset.acao,r=acao&&selecionado(b.closest('[data-id]')?.dataset.id);
       if(!r)return;
-      if(acao==='equipe'){mudarVista('pessoas',r.id);$('[data-filtro=busca]').focus();return;}
+      if(acao==='equipe'){
+        const abrir=b.getAttribute('aria-expanded')!=='true';
+        if(estado.busca.trim())expansaoBusca.set(r.id,abrir);
+        else if(abrir)abertas.add(r.id);else abertas.delete(r.id);
+        listar();focarEquipe(r.id);return;
+      }
       abertoPor=b.closest('details')?.querySelector('summary')||b;
       b.closest('details')?.removeAttribute('open');
       if(r.protecao){msg(r.protecao);return;}

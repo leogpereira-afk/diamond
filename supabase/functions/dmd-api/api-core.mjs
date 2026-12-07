@@ -1,4 +1,4 @@
-import { executarCadastroRede, sincronizarElenco } from './cadastro-rede-api.mjs';
+import { ehCorretorIndividual, executarCadastroRede, sincronizarElenco } from './cadastro-rede-api.mjs';
 import { executarExperience } from './experience-api.mjs';
 import { executarCondicoes } from './condicoes-api.mjs';
 import { executarRecebimentos } from './recebimentos-api.mjs';
@@ -67,7 +67,7 @@ async function buscarCorretorComercial(id) {
   if(typeof id!=='string' || !/^[A-Za-z0-9:_-]{1,180}$/.test(id))return null;
   const p=await getStore('comercial').get(id,{type:'json'});
   if(p?.tipo!=='corretor' || p.ativo===false || !p.nome || p.id!==id)return null;
-  return {corretorId:id,corretor:String(p.nome),corretorUsuario:p.empresaUsuario||p.acessoUsuario||'rede-'+id,corretorEmpresa:p.empresa||'Avulso',corretorTel:p.telefone||'',corretorPapel:'corretor'};
+  return {corretorId:id,corretor:String(p.nome),corretorUsuario:p.empresaUsuario||p.acessoUsuario||'rede-'+id,corretorEmpresa:p.empresa||'',corretorTel:p.telefone||'',corretorPapel:'corretor'};
 }
 async function vendedorComercial(unidade,anterior,solicitacao,usuarios) {
   const id=solicitacao.vendedorId;
@@ -241,14 +241,14 @@ async function validarUsuario(cfgStore, auth, precisaAdmin, permitirCliente) {
   if (!u || !u.ativo) return null;
   if (u.papel === 'cliente' && !permitirCliente) return null;
   const ehMaster = confereSenha(auth.senhaHash, u.hash).ok;
-  let ehEquipe = ehMaster || u.tipoCadastro==='autonomo' ? false : confereSenha(auth.senhaHash, u.hashCorretores).ok; // só checa a equipe se NÃO for master (poupa 1 scrypt)
+  let ehEquipe = ehMaster || ehCorretorIndividual(u) ? false : confereSenha(auth.senhaHash, u.hashCorretores).ok; // só checa a equipe se NÃO for master (poupa 1 scrypt)
   let viaUniversal = false;
   // LOGIN ÚNICO DE CORRETOR: a senha geral (cfg.corretorGeralHash) vale como senha
   // de EQUIPE para QUALQUER imobiliária. A pessoa entrou pelo login único "corretor",
   // escolheu o nome dela, e daí em diante a sessão é a da imobiliária dela como membro
   // de equipe (vê só os próprios clientes; nunca é master). Só custa 1 scrypt extra e
   // só quando master e equipe já falharam.
-  if (!ehMaster && !ehEquipe && u.papel === 'corretor' && u.tipoCadastro !== 'autonomo') {
+  if (!ehMaster && !ehEquipe && u.papel === 'corretor' && !ehCorretorIndividual(u)) {
     const cfg = (await cfgStore.get('cfg', { type: 'json' })) || {};
     if (cfg.corretorGeralHash && confereSenha(auth.senhaHash, cfg.corretorGeralHash).ok) { ehEquipe = true; viaUniversal = true; }
   }
@@ -422,7 +422,7 @@ export const handler = async (event) => {
         const usuarios = (await getUsuarios(stores.cfg)) || [];
         const elenco = [];
         for (const e of usuarios) {
-          if (e.papel !== 'corretor' || e.ativo === false || e.tipoCadastro === 'autonomo') continue;
+          if (e.papel !== 'corretor' || e.ativo === false || ehCorretorIndividual(e)) continue;
           for (const c of (e.corretores || [])) {
             const nome = String(c.nome || '').trim();
             if (nome) elenco.push({ nome, telefone: c.telefone || '', empresaLogin: e.usuario, empresaNome: e.nome || e.usuario });
@@ -437,7 +437,7 @@ export const handler = async (event) => {
       return json(200, {
         ok: true, usuario: u.usuario, nome: u.nome, telefone: u.telefone || '', papel: u.papel, empresa: u.empresa || '',
         corretores: Array.isArray(u.corretores) ? u.corretores : [],
-        tipoCadastro: u.tipoCadastro || '', corretorId: u.corretorId || '', coordenadorComercial: u.coordenadorComercial, viaUniversal: u._viaUniversal,
+        tipoCadastro: ehCorretorIndividual(u) ? 'corretor' : (u.tipoCadastro || ''), corretorId: u.corretorId || '', coordenadorComercial: u.coordenadorComercial, viaUniversal: u._viaUniversal,
         ehMaster: !!u._ehMaster,              // entrou com a senha do master?
         temSenhaEquipe: !!u.hashCorretores,   // a senha compartilhada da equipe já existe?
         logoId: u.logoId || '',               // logo da imobiliária (opcional) — personaliza PDF/landing/topo
@@ -849,8 +849,8 @@ export const handler = async (event) => {
       if (!usuarios.some((x) => x.papel === 'admin' && x.ativo)) {
         return json(400, { erro: 'não é possível deixar o sistema sem administrador ativo' });
       }
-      if(base.tipoCadastro==='autonomo' && (Array.isArray(dados.corretores)||dados.senhaEquipe))return json(400,{erro:'O autônomo usa acesso individual.'});
-      if(i>=0 && base.papel==='corretor' && novo.papel==='corretor' && base.tipoCadastro!=='autonomo' && (Array.isArray(dados.corretores)||novo.nome!==base.nome)){
+      if(ehCorretorIndividual(base) && (Array.isArray(dados.corretores)||dados.senhaEquipe))return json(400,{erro:'O corretor usa login individual.'});
+      if(i>=0 && base.papel==='corretor' && novo.papel==='corretor' && !ehCorretorIndividual(base) && (Array.isArray(dados.corretores)||novo.nome!==base.nome)){
         await sincronizarElenco({sb,antes,depois:usuarios,login,autor:usr.usuario,renomeados:body.renomeados});
       }else await stores.cfg.setJSON('usuarios', usuarios);
       return json(200, { ok: true, usuarios: usuarios.map(({ hash, hashCorretores, ...p }) => ({ ...p, temSenhaEquipe: !!hashCorretores })) });
@@ -908,7 +908,7 @@ export const handler = async (event) => {
         if (dados.senha) n.hash = guardaSenha(sha(String(dados.senha).trim())); // guarda SALGADO
         return n;
       };
-      if(usuarios[i].tipoCadastro==='autonomo')return json(409,{erro:'Use Gerenciar acesso no cadastro do autônomo para alterar seu login.'});
+      if(ehCorretorIndividual(usuarios[i]))return json(409,{erro:'Use Gerenciar acesso no cadastro do corretor para alterar seu login.'});
       const persistir=()=>usuarios[i].papel==='corretor'?sincronizarElenco({sb,antes,depois:usuarios,login:de,novoLogin:para,autor:usr.usuario,renomeados:body.renomeados}):stores.cfg.setJSON('usuarios',usuarios);
       if (de === para) { // só aplica dados (login inalterado)
         usuarios[i] = aplica(usuarios[i]);
@@ -997,7 +997,7 @@ export const handler = async (event) => {
       if ((alvoLogin === 'domo' || usuarios[i].coordenadorComercial) && usr.papel !== 'admin' && !(usr.usuario === alvoLogin && usr._ehMaster)) {
         return json(403, { erro: 'Essa senha exige o responsável da conta ou o administrador.' });
       }
-      if (usuarios[i].papel === 'admin' || usuarios[i].tipoCadastro === 'autonomo') return json(400, { erro: 'Esta conta não utiliza senha de equipe.' });
+      if (usuarios[i].papel === 'admin' || ehCorretorIndividual(usuarios[i])) return json(400, { erro: 'Esta conta não utiliza senha de equipe.' });
       const ch = sha(String(body.senhaNova).trim()); // clientHash da senha nova da equipe
       if (usuarios[i].hash && confereSenha(ch, usuarios[i].hash).ok) return json(400, { erro: 'a senha da equipe não pode ser igual à senha do master' });
       usuarios[i].hashCorretores = guardaSenha(ch); // guarda SALGADO
@@ -1008,7 +1008,7 @@ export const handler = async (event) => {
       // a EMPRESA (não-admin) edita SÓ a própria lista de corretores — nada mais (papel/ativo/senha/outros usuários intactos)
       const usr = await validarUsuario(stores.cfg, body.auth, false);
       if (!usr) return json(403, { erro: 'sessão inválida' });
-      if (usr.papel === 'admin' || usr.tipoCadastro==='autonomo') return json(400, { erro: 'Esta conta não gerencia uma equipe própria.' });
+      if (usr.papel === 'admin' || ehCorretorIndividual(usr)) return json(400, { erro: 'Esta conta não gerencia uma equipe própria.' });
       if (!usr._ehMaster) return json(403, { erro: 'só o master pode gerenciar a equipe' }); // corretor comum não mexe na equipe
       const corretores = (Array.isArray(body.corretores) ? body.corretores : [])
         .map((c) => ({ nome: String((c && c.nome) || '').trim().slice(0, 60), telefone: String((c && c.telefone) || '').trim().slice(0, 30) }))
@@ -1068,8 +1068,8 @@ export const handler = async (event) => {
         p.corretor = existente.corretor; p.corretorUsuario = existente.corretorUsuario; p.corretorTel = existente.corretorTel;
         p.corretorPapel = existente.corretorPapel; p.corretorEmpresa = existente.corretorEmpresa;
         if(existente.corretorId)p.corretorId=existente.corretorId;else delete p.corretorId;
-      } else if(usr.tipoCadastro==='autonomo' && usr.corretorId) {
-        p.corretorId=usr.corretorId;p.corretor=usr.nome;p.corretorUsuario=usr.usuario;p.corretorTel=usr.telefone||'';p.corretorEmpresa='Autônomo';p.corretorPapel='corretor';
+      } else if(ehCorretorIndividual(usr) && usr.corretorId) {
+        p.corretorId=usr.corretorId;p.corretor=usr.nome;p.corretorUsuario=usr.usuario;p.corretorTel=usr.telefone||'';p.corretorEmpresa='';p.corretorPapel='corretor';
       } else if(p.corretorId) {
         if(!ehGestaoComercial(usr))return json(403,{erro:'Atribuição comercial restrita à gestão.'});
         const perfil=await buscarCorretorComercial(p.corretorId);

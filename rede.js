@@ -27,7 +27,7 @@
     consulta.promise=w.ComercialStore.listar('corretor').then(rows=>rows.filter(r=>r.tipo==='corretor' && r.ativo!==false)).catch(err=>{if(ultimaConsulta===consulta)ultimaConsulta=null;throw err;});
     ultimaConsulta=consulta;return consulta.promise;
   }
-  const autor=p=>({corretorId:p.id,chave:'rede:'+p.id,nome:p.nome,usuario:p.empresaUsuario||p.acessoUsuario||'rede-'+p.id,empresa:p.empresa||'Avulso',telefone:p.telefone||'',papel:'corretor'});
+  const autor=p=>({corretorId:p.id,chave:'rede:'+p.id,nome:p.nome,usuario:p.empresaUsuario||p.acessoUsuario||'rede-'+p.id,empresa:p.empresa||'',telefone:p.telefone||'',papel:'corretor'});
   async function preencherAutores(select,lista,selecionado){
     if(!select||!acesso())return;
     try{
@@ -35,7 +35,7 @@
       for(const p of dados){
         const a=autor(p);
         if(lista.some(x=>x.chave===a.chave))continue;
-        lista.push(a);select.add(new Option(a.nome+' · '+a.empresa,a.chave));
+        lista.push(a);select.add(new Option(a.nome+' · '+(a.empresa||'Corretor'),a.chave));
       }
       if(selecionado && dados.some(p=>'rede:'+p.id===selecionado)) select.value=selecionado;
     }catch(e){if(select.isConnected)select.insertAdjacentText('afterend',' Não foi possível carregar a rede comercial.');}
@@ -61,7 +61,7 @@
       for(const select of selects){
         if(!select.isConnected)continue;
         const existentes=new Set([...select.options].map(o=>o.value));
-        for(const p of dados)if(!existentes.has('rede:'+p.id))select.add(new Option(p.nome+' · '+(p.empresa||'Avulso'),'rede:'+p.id));
+        for(const p of dados)if(!existentes.has('rede:'+p.id))select.add(new Option(p.nome+' · '+(p.empresa||'Corretor'),'rede:'+p.id));
       }
     }catch(e){if(selects[0]?.isConnected)selects[0].closest('table')?.insertAdjacentText('beforebegin','Cadastros comerciais indisponíveis. Atualize para tentar novamente.');}
   }
@@ -200,9 +200,9 @@
       if(de&&ate&&de>ate){rank.innerHTML='<p role="alert">O início deve ser anterior ao fim do período.</p>';return;}
       const {linhas,semAtribuicao}=D.ranking({pessoas:roster,registros:reg,envios,propostas,unidades,inicio:de,fim:ate,ordem});
       const texto=val=>String(val||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-      const visiveis=linhas.map((l,i)=>({...l,pos:i+1})).filter(l=>texto(l.pessoa.nome+' '+(l.pessoa.empresa||'Avulso')).includes(texto(busca)));
+      const visiveis=linhas.map((l,i)=>({...l,pos:i+1})).filter(l=>texto(l.pessoa.nome+' '+(l.pessoa.empresa||'Corretor')).includes(texto(busca)));
       const links=(itens,rota)=>itens.map(x=>'<a href="#/'+rota+'/'+encodeURIComponent(x.id)+'">Unidade '+E(x.unidade)+(x.data?' · '+E(new Date(x.data).toLocaleDateString('pt-BR')):'')+'</a>').join(' ');
-      rank.innerHTML='<h3>Ranking de corretores</h3><p class="nota">Cada proposta conta uma vez, pela confirmação de envio ou pela primeira abertura do link. Vendas antigas sem data aparecem no período completo.</p>'+(aviso?'<p role="status">'+E(aviso)+' <button type="button" class="btn-mini" data-atualizar>Atualizar resultados</button></p>':'')+visiveis.map(({pessoa:p,propostas,registradas,vendas,pos})=>'<details class="rede-pessoa" data-corretor="'+E(p.id)+'"'+(vista.abertos.has(p.id)?' open':'')+'><summary><span>'+((ordem==='vendas'?temUnidades:temPropostas)?pos+'º':'—')+'</span>'+avatar(p)+'<span><b>'+E(p.nome)+'</b><small>'+E(p.empresa||'Avulso')+'</small></span><span>'+(temPropostas?registradas.length:'—')+' registradas · '+(temPropostas?propostas.length:'—')+' enviadas · '+(temUnidades?vendas.length:'—')+' vendas</span></summary><div class="rede-detalhe">'+linkDiario(p.id)+'<button class="btn-mini" data-pessoa="'+E(p.id)+'">Editar ficha</button> '+(p.instagram?'<a href="https://www.instagram.com/'+encodeURIComponent(p.instagram)+'/" target="_blank" rel="noopener">@'+E(p.instagram)+'</a>':'')+' '+E(p.telefone||'')+(registradas.length?'<p>Propostas registradas · '+links(registradas,'proposta')+'</p>':'')+(propostas.length?'<p>Propostas enviadas · '+links(propostas,'proposta')+'</p>':'')+(vendas.length?'<p>Vendas · '+links(vendas,'conexoes')+'</p>':'')+'</div></details>').join('')+(visiveis.length?'':'<p>Nenhum corretor encontrado.</p>')+(semAtribuicao?'<p class="nota">'+semAtribuicao+' registros sem vínculo inequívoco com o cadastro.</p>':'');
+      rank.innerHTML='<h3>Ranking de corretores</h3><p class="nota">Cada proposta conta uma vez, pela confirmação de envio ou pela primeira abertura do link. Vendas antigas sem data aparecem no período completo.</p>'+(aviso?'<p role="status">'+E(aviso)+' <button type="button" class="btn-mini" data-atualizar>Atualizar resultados</button></p>':'')+visiveis.map(({pessoa:p,propostas,registradas,vendas,pos})=>'<details class="rede-pessoa" data-corretor="'+E(p.id)+'"'+(vista.abertos.has(p.id)?' open':'')+'><summary><span>'+((ordem==='vendas'?temUnidades:temPropostas)?pos+'º':'—')+'</span>'+avatar(p)+'<span><b>'+E(p.nome)+'</b><small>'+E(p.empresa||'Corretor')+'</small></span><span>'+(temPropostas?registradas.length:'—')+' registradas · '+(temPropostas?propostas.length:'—')+' enviadas · '+(temUnidades?vendas.length:'—')+' vendas</span></summary><div class="rede-detalhe">'+linkDiario(p.id)+'<button class="btn-mini" data-pessoa="'+E(p.id)+'">Editar ficha</button> '+(p.instagram?'<a href="https://www.instagram.com/'+encodeURIComponent(p.instagram)+'/" target="_blank" rel="noopener">@'+E(p.instagram)+'</a>':'')+' '+E(p.telefone||'')+(registradas.length?'<p>Propostas registradas · '+links(registradas,'proposta')+'</p>':'')+(propostas.length?'<p>Propostas enviadas · '+links(propostas,'proposta')+'</p>':'')+(vendas.length?'<p>Vendas · '+links(vendas,'conexoes')+'</p>':'')+'</div></details>').join('')+(visiveis.length?'':'<p>Nenhum corretor encontrado.</p>')+(semAtribuicao?'<p class="nota">'+semAtribuicao+' registros sem vínculo inequívoco com o cadastro.</p>':'');
     }
     filtros.forEach(f=>f.oninput=()=>{vista.filtros=filtros.map(c=>c.value);desenhar();});
     rank.addEventListener('toggle',e=>{
@@ -246,7 +246,7 @@
     function editar(tipo,orig){
       const corretor=tipo==='corretor',novo=!orig.nome;
       const campo=(nome,label,max=100)=>'<label>'+label+'<input name="'+nome+'" maxlength="'+max+'" value="'+E(orig[nome])+'"></label>';
-      ed.innerHTML='<form class="rede-form"><h3>'+(novo?'Cadastrar ':'Editar ')+(corretor?'corretor':'imobiliária')+'</h3><label>Nome<input name="nome" required maxlength="100" value="'+E(orig.nome)+'"></label>'+(corretor?'<label>Vínculo<select name="equipe"><option value="">Avulso</option>'+ag.map(a=>'<option value="'+E(a.empresaUsuario)+'" '+(a.empresaUsuario===orig.empresaUsuario?'selected':'')+'>'+E(a.nome)+'</option>').join('')+'</select></label>':campo('endereco','Endereço',220)+campo('responsavel','Nome do responsável'))+campo('instagram','Instagram')+campo('telefone','Telefone',32)+'<label>Foto<input name="foto" type="file" accept="image/jpeg,image/png,image/webp"></label>'+(orig.foto?'<label><input type="checkbox" name="removerFoto"> Remover foto atual</label>':'')+'<p role="alert"></p><div><button type="submit" class="btn-lime">Salvar ficha</button> <button type="button" class="btn-mini">Cancelar</button></div></form>';
+      ed.innerHTML='<form class="rede-form"><h3>'+(novo?'Cadastrar ':'Editar ')+(corretor?'corretor':'imobiliária')+'</h3><label>Nome<input name="nome" required maxlength="100" value="'+E(orig.nome)+'"></label>'+(corretor?'<label>Vínculo<select name="equipe"><option value="">Sem imobiliária</option>'+ag.map(a=>'<option value="'+E(a.empresaUsuario)+'" '+(a.empresaUsuario===orig.empresaUsuario?'selected':'')+'>'+E(a.nome)+'</option>').join('')+'</select></label>':campo('endereco','Endereço',220)+campo('responsavel','Nome do responsável'))+campo('instagram','Instagram')+campo('telefone','Telefone',32)+'<label>Foto<input name="foto" type="file" accept="image/jpeg,image/png,image/webp"></label>'+(orig.foto?'<label><input type="checkbox" name="removerFoto"> Remover foto atual</label>':'')+'<p role="alert"></p><div><button type="submit" class="btn-lime">Salvar ficha</button> <button type="button" class="btn-mini">Cancelar</button></div></form>';
       const form=ed.querySelector('form');form.elements.nome.focus();
       form.querySelector('[type="button"]').onclick=()=>ed.replaceChildren();
       form.onsubmit=async(ev)=>{
