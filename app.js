@@ -2551,7 +2551,7 @@
     crmPinta();
   }
   // quem vê a carteira de MAIS DE UMA pessoa precisa saber de quem é cada card e poder filtrar por corretor
-  const crmVeVariosCorretores = () => _crm.admin || !!(STORE.getUser() || {}).ehMaster;
+  const crmVeVariosCorretores = () => _crm.admin || (STORE.getUser()?.ehMaster && STORE.getUser()?.tipoCadastro !== 'corretor');
   // corretores p/ quem dá p/ REATRIBUIR um lead. Admin recebe o cadastro (getUsuarios); o master só a própria
   // equipe; o domo (super sem cadastro) deriva do que já vê (propostas + leads). Cacheado por crmPinta.
   let _roster = [];
@@ -2709,6 +2709,8 @@
   async function vHistoricoEquipe() {
     if (podeSimularCompleto()) { location.hash = '#/admin/historico'; render(); return; }
     if (!(STORE.getUser() || {}).ehMaster) { toast('Só o master vê o histórico da equipe.', true); location.hash = '#/home'; return; }
+    const individual = STORE.getUser().tipoCadastro === 'corretor';
+    if (individual) histEq.corretor = '';
     const pintar = () => {
       const todas = STORE.getPropostas().slice();
       const cont = {}; todas.forEach((p) => { cont[p.corretor || '—'] = (cont[p.corretor || '—'] || 0) + 1; });
@@ -2722,7 +2724,7 @@
         <div class="dash-kpis crm-kpis">
           <div class="kpi">${uiIcon('chart')}<div class="kpi-v">${lista.length}</div><div class="kpi-l">Propostas</div></div>
           <div class="kpi">${uiIcon('chart')}<div class="kpi-v">${new Set(lista.map((p) => String(p.unidade))).size}</div><div class="kpi-l">Aptos</div></div>
-          <div class="kpi">${uiIcon('chart')}<div class="kpi-v">${new Set(lista.map((p) => p.corretor)).size}</div><div class="kpi-l">Corretores</div></div>
+          ${individual ? '' : `<div class="kpi">${uiIcon('chart')}<div class="kpi-v">${new Set(lista.map((p) => p.corretor)).size}</div><div class="kpi-l">Corretores</div></div>`}
         </div>
         ${chaves.length ? chaves.map((un) => `
           <div class="hist-grupo">
@@ -2739,19 +2741,19 @@
             </table></div>
           </div>`).join('') : '<div class="vazio">nenhuma proposta ' + (histEq.corretor ? 'desse corretor' : 'ainda') + '.</div>'}`;
       const sel = $('#he-cor');
-      sel.innerHTML = `<option value="">Todos os corretores (${todas.length})</option>` +
+      if (sel) sel.innerHTML = `<option value="">Todos os corretores (${todas.length})</option>` +
         nomes.map((n) => `<option value="${esc(n)}" ${histEq.corretor === n ? 'selected' : ''}>${esc(n)} (${cont[n]})</option>`).join('');
       $$('.hist-grupo-cab').forEach((cab) => { cab.onclick = () => { const grupo = cab.closest('.hist-grupo'); grupo.classList.toggle('recolhido'); cab.setAttribute('aria-expanded', String(!grupo.classList.contains('recolhido'))); }; });
     };
     app().innerHTML = `
       <div class="crm">
         <a class="volta" href="#/clientes">← CRM</a>
-        <div class="crm-top"><h2>Histórico da equipe</h2></div>
-        <div class="crm-filtros"><select id="he-cor"></select></div>
+        <div class="crm-top"><h2>${individual ? 'Minhas propostas' : 'Histórico da equipe'}</h2></div>
+        ${individual ? '' : '<div class="crm-filtros"><select id="he-cor"></select></div>'}
         <div id="he-corpo"><div class="nota">carregando…</div></div>
       </div>`;
     pintar();
-    $('#he-cor').onchange = (e) => { histEq.corretor = e.target.value; pintar(); };
+    if (!individual) $('#he-cor').onchange = (e) => { histEq.corretor = e.target.value; pintar(); };
     await STORE.pull(); // atualiza e repinta
     if (location.hash === '#/historico') pintar();
     montarFabDomo();
@@ -2760,22 +2762,26 @@
   async function vClientes() {
     if (podeSimularCompleto()) { location.hash = '#/admin/clientes' + (clienteFiltroAtual() ? '?cliente=' + encodeURIComponent(clienteFiltroAtual()) : ''); render(); return; }
     const ehMaster = !!(STORE.getUser() || {}).ehMaster;
+    const individual = STORE.getUser()?.tipoCadastro === 'corretor';
+    const gerenciaEquipe = ehMaster && !individual;
     app().innerHTML = `
       <div class="crm">
         <a class="volta" href="#/home">← espelho</a>
         <div class="crm-top"><h2>Clientes</h2><button class="btn-lime" id="crm-novo">＋ novo cliente</button></div>${crmContextoHTML()}
         <div class="crm-filtros">
           <input id="crm-busca" placeholder="buscar cliente, telefone ou apto…" autocomplete="off">
-          ${ehMaster ? '<select id="crm-cor" title="ver a carteira de um corretor"></select><a class="btn-mini crm-hist" href="#/historico">📄 histórico da equipe</a>' : ''}
+          ${gerenciaEquipe ? '<select id="crm-cor" title="ver a carteira de um corretor"></select>' : ''}
+          ${ehMaster ? `<a class="btn-mini crm-hist" href="#/historico">${individual ? 'Minhas propostas' : '📄 histórico da equipe'}</a>` : ''}
         </div>
         <div id="crm-resumo"></div>
         <div id="crm-lista"><div class="nota">carregando…</div></div>
       </div>`;
-    _crm = { resumo: '#crm-resumo', lista: '#crm-lista', selCorretor: ehMaster ? '#crm-cor' : '', admin: false, rota: location.hash, filtro: clienteFiltroAtual() ? {clienteId: clienteFiltroAtual()} : {..._crmFiltros.pessoal} };
+    _crm = { resumo: '#crm-resumo', lista: '#crm-lista', selCorretor: gerenciaEquipe ? '#crm-cor' : '', admin: false, rota: location.hash, filtro: clienteFiltroAtual() ? {clienteId: clienteFiltroAtual()} : {..._crmFiltros.pessoal} };
+    if (individual) delete _crm.filtro.corretor;
     $('#crm-busca').value = _crm.filtro.busca || '';
     $('#crm-novo').onclick = crmNovo;
     $('#crm-busca').oninput = (e) => { _crm.filtro.busca = e.target.value; crmPinta(); const b = $('#crm-busca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); };
-    if (ehMaster) $('#crm-cor').onchange = (e) => { _crm.filtro.corretor = e.target.value; crmPinta(); };
+    if (gerenciaEquipe) $('#crm-cor').onchange = (e) => { _crm.filtro.corretor = e.target.value; crmPinta(); };
     await crmCarrega();
     montarFabDomo();
   }

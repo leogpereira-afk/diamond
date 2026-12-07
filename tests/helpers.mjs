@@ -20,7 +20,7 @@ export function backend({confirmarRede=null,secrets={},beforeWrite=null,failEven
  const canonical=v=>v&&typeof v==='object'?(Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'):JSON.stringify(v);
  let previsaoLock=Promise.resolve(),previsaoResponseLost=false;
  const sb={from:n=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:copy(table(n).get('diamond'))})})})}),rpc:async(name,p)=>{
- if(name==='dmd_rede_confirmar')return confirmarRede?confirmarRede(table,p):{error:{message:'Configure DMD_TEST_PGLITE para testar a transação de cadastro.'}};
+ if(['dmd_rede_confirmar','dmd_rede_prever_transferencia','dmd_rede_transferir_individual'].includes(name))return confirmarRede?confirmarRede(table,p,name):{error:{message:'Configure DMD_TEST_PGLITE para testar a transação de cadastro.'}};
  if (name==='dmd_comercial_pagina') {
   const rows=[...table('comercial')].filter(([k,v])=>k>p.p_depois&&(!p.p_tipo||v.tipo===p.p_tipo)).sort(([a],[b])=>a<b?-1:a>b?1:0).slice(0,51);
   return {data:rows.map(([chave,v])=>{const registro=copy(v);if(p.p_sem_fotos&&['corretor','imobiliaria'].includes(v.tipo))delete registro.foto;return {chave,registro};})};

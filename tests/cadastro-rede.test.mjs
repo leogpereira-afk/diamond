@@ -9,7 +9,7 @@ let pg;
 before(async()=>{if(process.env.DMD_TEST_PGLITE)pg=await postgresRede();});
 after(async()=>{if(pg)await pg.db.close();});
 function ambiente(hook){
-  const b=backend({confirmarRede:async(table,params)=>{if(hook)await hook(table,params);return pg.confirmar(table,params);}});
+  const b=backend({confirmarRede:async(table,params,rpc)=>{if(hook)await hook(table,params,rpc);return pg.confirmar(table,params,rpc);}});
   const call=params=>b.request('cadastroRede',params);
   const listar=()=>call({operacao:'listar'});
   const pessoa=async id=>(await listar()).pessoas.find(r=>r.id===id);
@@ -19,6 +19,119 @@ function ambiente(hook){
   return {b,call,listar,pessoa,agencia,operacao,novo};
 }
 const sql={skip:!process.env.DMD_TEST_PGLITE && 'Defina DMD_TEST_PGLITE para validar a migração em PostgreSQL.'};
+test('passar para individual transfere a carteira, mantém a autoria e libera o novo login',sql,async()=>{
+  const {b,call,listar,pessoa}=ambiente();
+  const usuarios=b.table('cfg').get('usuarios');
+  usuarios.push({usuario:'azul',nome:'Imóveis Azul',papel:'corretor',ativo:true,hash:'fake',loginsAntigos:['azul-antiga'],
+    corretores:[{nome:'Tânia'},{nome:'Lívia',telefone:'999'}],corretorAliases:{'Lia':'Lívia'}});
+  usuarios.push({usuario:'verde',nome:'Imóveis Verde',papel:'corretor',ativo:true,hash:'fake',corretores:[{nome:'Lívia'}]});
+  const alvo=(await listar()).pessoas.find(p=>p.nome==='Lívia'&&p.empresa==='Imóveis Azul');
+  const lead={id:'lead-lia',cliente:'Mesmo cliente',empresaUsuario:'azul-antiga',empresaNome:'Imóveis Azul',corretorNome:'Lia',cadastro:{email:'teste@example.invalid'},criadoEm:'2025-01-01',obs:'Ligação de retorno'};
+  const proposta={id:'p-lia',cliente:lead.cliente,leadId:lead.id,corretor:'Lia',corretorUsuario:'azul-antiga',corretorEmpresa:'Imóveis Azul',corretorTel:'999',criadoEm:'2025-02-01',neg:750000};
+  b.table('leads').set(lead.id,lead);
+  b.table('leads').set('lead-sem-nome',{...lead,id:'lead-sem-nome',corretorNome:''});
+  b.table('leads').set('lead-colega',{...lead,id:'lead-colega',corretorNome:'Tânia'});
+  b.table('leads').set('lead-outra',{...lead,id:'lead-outra',corretorNome:'Lívia',empresaUsuario:'verde'});
+  b.table('propostas').set(proposta.id,proposta);
+  b.table('propostas').set('p-solta',{...proposta,id:'p-solta',leadId:null,corretor:'Antigo nome',corretorId:alvo.id});
+  b.table('propostas').set('p-por-cliente',{id:'p-por-cliente',leadId:lead.id,cliente:lead.cliente});
+  b.table('propostas').set('p-colega',{...proposta,id:'p-colega',corretor:'Tânia'});
+  b.table('propostas').set('p-outro-id',{...proposta,id:'p-outro-id',corretorId:'outro'});
+  b.table('propostas').set('p-outra',{...proposta,id:'p-outra',corretorUsuario:'verde',corretor:'Lívia'});
+  const envio={id:'pp-antiga',por:'azul-antiga',corretor:'Lia',propostaId:'p-lia',numero:7,views:4};
+  b.table('envios').set(envio.id,envio);
+  b.table('propostasPdf').set(envio.id,{base64:'pdf-original'});
+  b.table('enviosEv').set('ev1',{envioId:envio.id,tipo:'abertura',em:'2025-02-07'});
+  const previa=await call({operacao:'preverTransferencia',id:alvo.id,revisao:alvo.revisao});
+  assert.equal(previa.status,200,previa.erro);assert.deepEqual([previa.clientes,previa.propostas],[1,3]);
+  assert.equal((await pessoa(alvo.id)).vinculo,'vinculado');
+  const dados={login:'livia.individual',senha:'somente-de-teste'};
+  const pedido={operacao:'transferirIndividual',id:alvo.id,revisao:alvo.revisao,operacaoId:crypto.randomUUID(),assinatura:previa.assinatura,dados};
+  const res=await call(pedido);assert.equal(res.ok,true,JSON.stringify(res));
+  const tardio=await pg.db.query("insert into public.dmd_kv(store,key,valor) values('envios','pp-tardio',$1) returning valor",[JSON.stringify({...envio,id:'pp-tardio'})]);
+  assert.equal(tardio.rows[0].valor.carteiraUsuario,dados.login);assert.equal(tardio.rows[0].valor.por,envio.por);
+  await assert.rejects(pg.db.query("update public.dmd_kv set valor=$1 where store='propostas' and key='p-lia'",[JSON.stringify(proposta)]),/REDE_CARTEIRA_MUDOU/);
+  assert.equal((await pessoa(alvo.id)).vinculo,'individual');assert.equal((await pessoa(alvo.id)).login,dados.login);
+  assert.equal((await listar()).pessoas.filter(p=>p.id===alvo.id).length,1);
+  const entrar=await b.request('login',{usuario:dados.login,senhaHash:hash(dados.senha)},null);
+  assert.equal(entrar.corretorId,alvo.id);
+  const individual=(action,extra={})=>b.request(action,{...extra,auth:{usuario:dados.login,senhaHash:hash(dados.senha)}},null);
+  const clientes=(await individual('listLeads')).leads;
+  assert.deepEqual(clientes.map(l=>l.id),[lead.id]);
+  assert.equal(clientes[0].obs,lead.obs);assert.deepEqual(clientes[0].cadastro,lead.cadastro);
+  assert.deepEqual(clientes[0].origemCarteira.empresaUsuario,lead.empresaUsuario);
+  const propostas=(await individual('listPropostas')).propostas;
+  assert.deepEqual(propostas.map(p=>p.id).sort(),['p-lia','p-por-cliente','p-solta']);
+  const publicada=propostas.find(p=>p.id===proposta.id);
+  for(const [k,v] of Object.entries(proposta))assert.deepEqual(publicada[k],v,k);
+  const arquivos=(await individual('listEnvios')).envios;
+  assert.equal(arquivos[0].por,envio.por);assert.equal(arquivos[0].views,4);assert.equal(arquivos[0].eventos.length,1);
+  assert.deepEqual(b.table('propostasPdf').get(envio.id),{base64:'pdf-original'});
+  assert.ok(!(await b.request('listPropostas',{},'azul')).propostas.some(p=>p.id===proposta.id));
+  assert.ok(!(await b.request('listEnvios',{},'azul')).envios.some(e=>e.id===envio.id));
+  assert.equal((await b.request('upsertProposta',{proposta:{id:'p-lia',neg:100}},'azul')).status,403);
+  assert.equal((await b.request('upsertProposta',{proposta:{id:'p-nova',corretor:'Lia'}},'azul')).status,409);
+  assert.equal((await b.request('upsertLead',{lead:{id:'lead-novo',cliente:'Novo'},comoCorretor:'Lívia'},'azul')).status,409);
+  assert.equal((await individual('upsertProposta',{proposta:{id:'p-lia',carteiraUsuario:'verde',carteiraTransferencia:'outra',corretorEmpresa:'Errado',neg:760000}})).ok,true);
+  const editada=b.table('propostas').get('p-lia');
+  assert.equal(editada.carteiraUsuario,dados.login);assert.equal(editada.corretorEmpresa,proposta.corretorEmpresa);
+  assert.equal(editada.carteiraTransferencia,pedido.operacaoId);
+  assert.equal((await call(pedido)).repetida,true);assert.equal(b.table('rede_transferencias').size,1);
+  assert.equal((await call({...pedido,dados:{...dados,login:'outro'}})).status,409);
+});
+
+test('transferência exige prévia atual, login disponível e substituto para o responsável',sql,async()=>{
+  const {b,call,listar,pessoa}=ambiente();
+  b.table('cfg').get('usuarios').push({usuario:'sul',nome:'Sul',papel:'corretor',ativo:true,hash:'fake',corretores:[{nome:'Mara'},{nome:'Beto'}]});
+  const rede=await listar(),mara=rede.pessoas.find(p=>p.nome==='Mara'),beto=rede.pessoas.find(p=>p.nome==='Beto');
+  const dados={login:'mara',senha:'teste-mara'};
+  const consultar=()=>call({operacao:'preverTransferencia',id:mara.id,revisao:mara.revisao});
+  const previa=await consultar();assert.deepEqual(previa.substitutos,[{id:beto.id,nome:'Beto'}]);
+  const pedido={operacao:'transferirIndividual',id:mara.id,revisao:mara.revisao,operacaoId:crypto.randomUUID(),assinatura:previa.assinatura,dados};
+  assert.equal((await call(pedido)).status,400);
+  dados.substitutoId=beto.id;
+  assert.equal((await call({...pedido,dados:{...dados,login:'sul'}})).status,409);
+  b.table('leads').set('lead-ultima',{id:'lead-ultima',empresaUsuario:'sul',corretorNome:'Mara'});
+  assert.match((await call(pedido)).erro,/carteira mudou/);
+  assert.equal((await pessoa(mara.id)).vinculo,'vinculado');assert.equal(b.table('rede_transferencias').size,0);
+  assert.ok(!b.table('cfg').get('usuarios').some(u=>u.usuario==='mara'));assert.equal(b.table('leads').get('lead-ultima').empresaUsuario,'sul');
+  pedido.assinatura=(await consultar()).assinatura;
+  assert.equal((await b.request('cadastroRede',pedido,'sul')).status,403);
+  assert.equal((await call(pedido)).ok,true);assert.equal((await pessoa(beto.id)).titular,true);
+  assert.equal(b.table('leads').get('lead-ultima').empresaUsuario,'mara');
+});
+
+test('homônimos e vínculos ambíguos ficam fora da transferência por nome',sql,async()=>{
+  const {b,call,listar}=ambiente();
+  b.table('cfg').get('usuarios').push({usuario:'vale',nome:'Vale',papel:'corretor',ativo:true,hash:'fake',corretores:[{id:'resp',nome:'Rui'},{id:'alvo',nome:'Iara'}]});
+  b.table('comercial').set('antiga',{id:'antiga',tipo:'corretor',nome:'Outra Iara',empresaUsuario:'',vinculos:[{nome:'Iara',empresaUsuario:'vale',empresa:'Vale'}]});
+  b.table('propostas').set('p-incerta',{id:'p-incerta',corretor:'Iara',corretorUsuario:'vale'});
+  b.table('propostas').set('p-certa',{id:'p-certa',corretor:'Iara',corretorUsuario:'vale',corretorId:'alvo'});
+  const alvo=(await listar()).pessoas.find(p=>p.id==='alvo');
+  const v=await call({operacao:'preverTransferencia',id:alvo.id,revisao:alvo.revisao});
+  assert.equal(v.propostas,1);
+});
+test('uma falha ao mover a proposta desfaz o novo login, a mudança de equipe e a transferência do cliente',sql,async()=>{
+  const {b,call,listar,pessoa}=ambiente();
+  b.table('cfg').get('usuarios').push({usuario:'vale',nome:'Vale',papel:'corretor',ativo:true,hash:'fake',corretores:[{id:'ana',nome:'Ana'}]});
+  b.table('leads').set('lead-falha',{id:'lead-falha',empresaUsuario:'vale',corretorNome:'Ana'});
+  b.table('propostas').set('p-falha',{id:'p-falha',corretorUsuario:'vale',corretor:'Ana'});
+  const ana=(await listar()).pessoas.find(p=>p.id==='ana');
+  const previa=await call({operacao:'preverTransferencia',id:ana.id,revisao:ana.revisao});
+  await pg.db.exec(`create function teste_falha_proposta() returns trigger language plpgsql as $$ begin raise exception 'falha simulada'; end $$;
+    create trigger teste_falha before update on public.dmd_kv for each row when (old.store='propostas' and old.key='p-falha') execute function teste_falha_proposta();`);
+  try{
+    const res=await call({operacao:'transferirIndividual',id:ana.id,revisao:ana.revisao,operacaoId:crypto.randomUUID(),assinatura:previa.assinatura,dados:{login:'ana.individual',senha:'senha-apenas-teste'}});
+    assert.equal(res.status,500);
+    const linhas=await pg.db.query("select store,key,valor from public.dmd_kv where store in ('cfg','comercial','leads','propostas','rede_transferencias')");
+    assert.equal(linhas.rows.find(r=>r.key==='lead-falha').valor.empresaUsuario,'vale');
+    assert.equal(linhas.rows.find(r=>r.key==='p-falha').valor.carteiraUsuario,undefined);
+    const contas=linhas.rows.find(r=>r.key==='usuarios').valor;
+    assert.ok(!contas.some(u=>u.usuario==='ana.individual'));assert.equal(contas.find(u=>u.usuario==='vale').corretores[0].id,'ana');
+    assert.ok(!linhas.rows.some(r=>r.store==='rede_transferencias'));
+    assert.equal((await pessoa('ana')).vinculo,'vinculado');
+  }finally{await pg.db.exec('drop trigger teste_falha on public.dmd_kv; drop function teste_falha_proposta()');}
+});
 test('a listagem reúne equipe antiga e corretor individual sem expor senhas',async()=>{
   const {b,listar}=ambiente();
   b.table('comercial').set('lia',{id:'lia',tipo:'corretor',nome:'Lia',empresaUsuario:'',_versao:1});
@@ -169,11 +282,12 @@ test('a situação de cada membro considera a senha de equipe e a senha geral di
   equipe.hashCorretores='teste-equipe';assert.equal(await status(),'Acesso ativo');
   delete equipe.hashCorretores;b.table('cfg').set('cfg',{corretorGeralHash:'teste-geral'});assert.equal(await status(),'Acesso ativo');
 });
-test('a transação de cadastro é executável somente pelo serviço da aplicação',sql,async()=>{
-  const funcao='public.dmd_rede_confirmar(jsonb,jsonb,jsonb,jsonb,text,jsonb,text)';
-  for(const [papel,esperado] of [['anon',false],['authenticated',false],['service_role',true]]){
-    const {rows}=await pg.db.query("select has_function_privilege($1,$2,'EXECUTE') as permitida",[papel,funcao]);
-    assert.equal(rows[0].permitida,esperado);
+test('as transações de cadastro e a prévia da carteira são executáveis somente pelo serviço da aplicação',sql,async()=>{
+  for(const funcao of ['dmd_rede_confirmar(jsonb,jsonb,jsonb,jsonb,text,jsonb,text)','dmd_rede_itens_carteira(jsonb)','dmd_rede_prever_transferencia(jsonb)','dmd_rede_transferir_individual(jsonb,jsonb,jsonb,jsonb,jsonb,uuid,text,text)']){
+    for(const [papel,esperado] of [['anon',false],['authenticated',false],['service_role',true]]){
+      const {rows}=await pg.db.query("select has_function_privilege($1,$2,'EXECUTE') as permitida",[papel,'public.'+funcao]);
+      assert.equal(rows[0].permitida,esperado);
+    }
   }
 });
 test('a migração converte somente o perfil individual e é idempotente',sql,async()=>{

@@ -39,6 +39,7 @@
         <div class="cr-ident"><h4>${E(r.nome)}</h4>${sub.some(Boolean)?`<p>${E(sub.filter(Boolean).join(' · '))}</p>`:''}</div>
         <span class="cr-status ${r.situacao==='Acesso ativo'?'cr-ativo':['Sem acesso','Senha pendente'].includes(r.situacao)?'cr-pendente':''}">${E(r.situacao)}</span>
         <div class="cr-atalhos">${empresa?`<button type="button" data-acao="equipe" aria-expanded="${expandida}" aria-controls="cr-equipe-${E(r.id)}">${expandida?'Recolher equipe':'Ver equipe'}</button>`:''}
+        ${!empresa&&!individual&&r.agenciaId&&!somenteConsulta?`<button type="button" data-acao="individual"${r.protecao||!r.ativo?' disabled title="'+E(r.protecao||'Reative o cadastro para transferir a carteira.')+'"':''}>Passar para individual</button>`:''}
         ${(empresa||individual)&&!somenteConsulta?`<button type="button" data-acao="acesso"${r.acessoProtegido?' disabled title="'+E(r.acessoProtegido)+'"':''}>Gerenciar acesso</button>`:''}
         <details class="cr-menu"${somenteConsulta?' hidden':''}><summary aria-label="Ações para ${E(r.nome)}">Ações <span aria-hidden="true">▾</span></summary><div>
           <button type="button" data-acao="editar">Editar cadastro</button>
@@ -147,7 +148,7 @@
           throw Error(res.mensagem||'A alteração não foi confirmada.');
         }
         if(res.ok!==true)throw Error('O servidor não confirmou a alteração. Atualize a lista.');
-        busy=false;dialog.close();aoConfirmar?.();w.DiamondRede?.invalidar();await carregar(feito);
+        busy=false;dialog.close();aoConfirmar?.();w.DiamondRede?.invalidar();await carregar(typeof feito==='function'?feito(res):feito);
         if(host.isConnected){atualizarResultados?.();STORE.pull().catch(()=>{});}
       }catch(e){
         erro.textContent=e.message;
@@ -193,10 +194,48 @@
         }catch(err){form.querySelector('.cr-erro').textContent=err.message;}
       };
     }
+    async function transferirIndividual(r) {
+      const form=janela('Passar para individual',`<div><h3>${E(r.nome)}</h3><p>${E(r.empresa)}</p></div>
+        <p data-resumo-carteira role="status">Consultando a carteira…</p>
+        <div data-destino hidden><p>O login individual receberá a carteira. As propostas manterão a autoria original.</p>
+        ${senhas(null,false)}<div data-substituto></div></div>`,salvarBtn('Transferir carteira'));
+      const confirmar=form.querySelector('[type=submit]'), resumo=form.querySelector('[data-resumo-carteira]');
+      confirmar.disabled=true;
+      form.onsubmit=e=>e.preventDefault();
+      const operacaoId=crypto.randomUUID();
+      try {
+        const previa=await consulta({operacao:'preverTransferencia',id:r.id,revisao:r.revisao});
+        if(!dialog.open||!form.isConnected)return;
+        if(!previa.assinatura||!Number.isInteger(previa.clientes)||!Number.isInteger(previa.propostas))throw Error('Não foi possível conferir os totais da carteira.');
+        resumo.textContent=plural(previa.clientes,'cliente','clientes')+' e '+plural(previa.propostas,'proposta','propostas')+' para transferir.';
+        form.querySelector('[data-destino]').hidden=false;
+        if(previa.loginExistente){
+          form.elements.login.value=previa.loginExistente;
+          form.elements.senha.required=false;form.elements.senha.placeholder='Manter a senha atual';
+        }
+        if(previa.substitutos.length){
+          form.querySelector('[data-substituto]').innerHTML=`<label>Novo responsável da imobiliária<select name="substitutoId" required>
+            ${opt('','Selecione quem assume a equipe','')}${previa.substitutos.map(p=>opt(p.id,p.nome,'')).join('')}</select></label>`;
+        }
+        confirmar.disabled=false;form.elements.login.focus();
+        form.onsubmit=e=>{
+          e.preventDefault();
+          const dados=Object.fromEntries(new FormData(form));
+          enviar(form,{operacao:'transferirIndividual',id:r.id,revisao:r.revisao,operacaoId,assinatura:previa.assinatura,dados},
+            res=>r.nome+' passou para o perfil individual. Carteira transferida com '+plural(res.clientes,'cliente','clientes')+' e '+plural(res.propostas,'proposta','propostas')+'.',
+            r,()=>definirVista('corretores'));
+        };
+      }catch(e){
+        if(!dialog.open||!form.isConnected)return;
+        resumo.textContent='';form.querySelector('.cr-erro').textContent=e.message;
+        form.querySelector('.cr-erro').insertAdjacentHTML('beforeend',' <button type="button" class="btn-mini" data-reler>Atualizar lista</button>');
+      }
+    }
     function acesso(r) {
       const empresa=r.tipo==='imobiliaria',equipe=empresa?base.pessoas.filter(p=>p.agenciaId===r.id&&p.situacao!=='Inativo'&&p.situacao!=='Sem acesso'):[];
       const atual=equipe.find(p=>p.titular);
       const form=janela('Gerenciar acesso',`<h3>${E(r.nome)}</h3>${senhas(r,empresa)}
+        ${r.ultimaTransferencia?`<p>Carteira recebida de ${E(r.ultimaTransferencia.imobiliaria)} em ${E(new Date(r.ultimaTransferencia.em).toLocaleDateString('pt-BR'))}, com ${E(plural(r.ultimaTransferencia.clientes,'cliente','clientes'))} e ${E(plural(r.ultimaTransferencia.propostas,'proposta','propostas'))}.</p>`:''}
         ${empresa&&equipe.length?`<label>Responsável da equipe<select name="titularId">${opt('','Manter responsável atual',atual?.id)}${equipe.map(p=>opt(p.id,p.nome,atual?.id)).join('')}</select></label>`:''}
         <label class="cr-check"><input type="checkbox" name="ativo" ${r.acessoAtivo&&r.ativo?'checked':''}> Permitir acesso ao Diamond</label>
         ${empresa&&r.possuiConta?`<details><summary>Logomarca nas propostas</summary><label>Selecionar imagem<input name="logo" type="file" accept="image/*"></label><button type="button" class="btn-mini" data-logo>Salvar logomarca</button>${r.logoId?' <button type="button" class="btn-mini" data-remover-logo>Remover logomarca</button>':''}<p role="status" data-logo-status></p></details>`:''}`,salvarBtn('Salvar acesso'));
@@ -258,6 +297,7 @@
       b.closest('details')?.removeAttribute('open');
       if(r.protecao){msg(r.protecao);return;}
       if(acao==='editar')editor(r.tipo,r);
+      if(acao==='individual')transferirIndividual(r);
       if(acao==='acesso')acesso(r);
       if(acao==='excluir')excluir(r);
     });

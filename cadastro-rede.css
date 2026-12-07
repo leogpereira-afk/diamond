@@ -54,6 +54,9 @@
 .cr-dialog-corpo {display:grid;gap:16px;padding:18px 20px}.cr-dialog-corpo p {margin:0;line-height:1.45}
 .cr-dialog details {border-top:1px solid var(--cr-line);padding-top:10px}.cr-dialog summary {cursor:pointer;color:#47563c;font-weight:650;font-size:.92rem}.cr-dialog details[open]>summary {margin-bottom:10px}
 .cr-campos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cr-dialog [data-destino],.cr-dialog [data-substituto] label {display:grid;gap:8px}
+.cr-dialog [data-resumo-carteira]:not(:empty) {padding:10px 12px;border-radius:8px;background:var(--cr-soft);font-weight:650}
+.cr-dialog [data-substituto]:empty {display:none}
 .cr-check {display:flex;align-items:center;gap:7px}
 .cr-diretorio input:is([type=checkbox],[type=radio]) {width:16px;height:16px;accent-color:#516022}
 .cr-dialog footer {border-top:1px solid var(--cr-line);justify-content:flex-end}.cr-excluir {color:white;background:#99352c;border:0;border-radius:8px}

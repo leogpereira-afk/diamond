@@ -82,6 +82,27 @@ function atualizarAlias(u,de,para) {
   aliases[de]=para;delete aliases[para];u.corretorAliases=aliases;
 }
 
+function alvoDaCarteira(pessoa,rede) {
+  const vinculos = p => referencias(p,rede.contaDe(p)).vinculos;
+  const chaves = (v,porEmpresa) => [porEmpresa?norm(v.empresa):v.empresaUsuario,norm(v.nome)];
+  const meus=vinculos(pessoa), outros=rede.pessoas.filter(p=>p.id!==pessoa.id).flatMap(vinculos);
+  function paresExclusivos(porEmpresa) {
+    const disputados=new Set(outros.map(v=>JSON.stringify(chaves(v,porEmpresa))));
+    const mapa=Object.create(null);
+    for(const v of meus){
+      const [origem,nome]=chaves(v,porEmpresa);
+      if(!origem||!nome||disputados.has(JSON.stringify([origem,nome])))continue;
+      const nomes=mapa[origem]||=[];
+      if(!nomes.includes(nome))nomes.push(nome);
+    }
+    return mapa;
+  }
+  return {id:pessoa.id,origem:pessoa.empresaUsuario,imobiliaria:rede.agenciaDe(pessoa)?.nome||pessoa.empresa,
+    logins:[...new Set([...meus.map(v=>v.empresaUsuario).filter(Boolean),'rede-'+pessoa.id])],
+    empresas:[...new Set(meus.map(v=>norm(v.empresa)).filter(Boolean))],
+    porLogin:paresExclusivos(false),porEmpresa:paresExclusivos(true)};
+}
+
 // O autoatendimento da imobiliária também altera o elenco. Uma retirada nessa
 // tela encerra a participação na equipe e conserva a ficha para a gestão.
 export async function sincronizarElenco({sb,antes,depois,login,novoLogin,autor,renomeados=[]}) {
@@ -121,7 +142,7 @@ export async function sincronizarElenco({sb,antes,depois,login,novoLogin,autor,r
   return elenco;
 }
 
-export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,confereSenha}) {
+export async function executarCadastroRede(body,usr,{sb,cfg,transferencias,sha,guardaSenha,confereSenha}) {
   const gestor=usr?.papel==='admin' || usr?.usuario==='domo';
   const consultaCoord=body.operacao==='listar' && usr?.coordenadorComercial===true;
   if (!usr?._ehMaster || usr._viaUniversal || !(gestor||consultaCoord)) return {status:403,data:{erro:'Acesso restrito à gestão da rede.'}};
@@ -138,6 +159,7 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
       const u=rede.contaDe(r),a=r.tipo==='corretor'?rede.agenciaDe(r):null;
       const proprio=r.tipo==='imobiliaria'||!r.empresaUsuario;
       const protecao=restricao(u,usr);
+      const t=r.ultimaTransferenciaCarteira;
       return {id:r.id,tipo:r.tipo,nome:r.nome,telefone:r.telefone|| (proprio?u?.telefone:'') || '',instagram:r.instagram||'',endereco:r.endereco||'',responsavel:r.responsavel||'',
         agenciaId:a?.id||'',empresa:a?.nome||r.empresa||'',vinculo:r.tipo==='corretor'?(r.empresaUsuario?'vinculado':'individual'):'',
         login:proprio?u?.usuario||'':'',logoId:proprio?u?.logoId||'':'',temSenhaEquipe:!!(proprio&&u?.hashCorretores),
@@ -146,14 +168,23 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
         ativo:r.ativo!==false,
         situacao:situacao(r,u,!!config?.corretorGeralHash),acessoAtivo:u?.ativo!==false,possuiConta:!!(proprio&&u),revisao:revisao(r),protecao,
         titular:r.tipo==='corretor' && !!r.empresaUsuario && !!membro(u,r) && membro(u,r)===u?.corretores?.[0],
+        ultimaTransferencia:t?{imobiliaria:t.imobiliaria,em:t.em,clientes:t.resultado?.clientes,propostas:t.resultado?.propostas}:null,
         total:r.tipo==='imobiliaria'?rede.equipe(r).length:0};
     }
     const op=body.operacao;
     if(op==='listar') return {status:200,data:{agencias:rede.agencias.map(resumo),pessoas:rede.pessoas.map(resumo)}};
-    if(!['salvar','excluir','inativar','acesso'].includes(op)) falha(400,'Operação de cadastro inválida.');
+    if(!['salvar','excluir','inativar','acesso','preverTransferencia','transferirIndividual'].includes(op)) falha(400,'Operação de cadastro inválida.');
     const d=body.dados||{},id=body.id;
     if(!identificador(id)) falha(400,'Identificador de cadastro inválido.');
     const original=[...rede.agencias,...rede.pessoas].find(v=>v.id===id);
+    if(op==='transferirIndividual'){
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.operacaoId||'') || !/^[0-9a-f]{32}$/.test(body.assinatura||'')) falha(400,'Abra a prévia da transferência antes de confirmar.');
+      const recibo=await transferencias.get(body.operacaoId,{type:'json'});
+      if(recibo){
+        if(recibo.corretorId!==id||recibo.por!==autor.usuario||recibo.destino!==campo(d.login,80).toLowerCase()||recibo.assinatura!==body.assinatura) falha(409,'Esta confirmação já foi utilizada.');
+        return {status:200,data:{...recibo.resultado,repetida:true}};
+      }
+    }
     if(!original && (op!=='salvar'||body.revisao)) falha(404,'O cadastro já foi removido. Atualize a lista.');
     if(original && body.revisao!==revisao(original)) falha(409,'O cadastro mudou. Atualize a lista antes de continuar.');
     const tipo=original?.tipo||d.tipo;
@@ -218,7 +249,38 @@ export async function executarCadastroRede(body,usr,{sb,cfg,sha,guardaSenha,conf
         }
       }
     }
-    if(op==='excluir') {
+    if(op==='preverTransferencia'||op==='transferirIndividual') {
+      const agencia=tipo==='corretor'&&rede.agenciaDe(original);
+      if(!agencia||original.ativo===false)falha(409,'Selecione um corretor ativo vinculado a uma imobiliária.');
+      const origem=alvoDaCarteira(original,rede);
+      const precisaResponsavel=!!m&&m===u.corretores[0]&&u.corretores.length>1;
+      const substitutos=precisaResponsavel?rede.equipe(agencia).filter(p=>p.id!==id && p.ativo!==false && membro(u,p)):[];
+      if(precisaResponsavel&&!substitutos.length)falha(409,'Defina outro responsável ativo na imobiliária antes de transferir.');
+      const existente=rede.individual(original);
+      if(op==='preverTransferencia'){
+        const {data,error}=await sb.rpc('dmd_rede_prever_transferencia',{p_alvo:origem});
+        if(error||!data)throw Error('Não foi possível consultar a carteira. Tente novamente.');
+        return {status:200,data:{...data,loginExistente:existente?.usuario||'',substitutos:substitutos.map(p=>({id:p.id,nome:p.nome}))}};
+      }
+      if(precisaResponsavel){
+        const substituto=substitutos.find(p=>p.id===d.substitutoId);
+        if(!substituto)falha(400,'Escolha quem será o responsável da imobiliária.');
+        const titular=membro(u,substituto);
+        u.corretores=[titular,...u.corretores.filter(c=>c!==titular)];
+      }
+      if(!campo(d.login,80)||d.ativo===false)falha(400,'Informe o login individual que receberá a carteira.');
+      retirarVinculos();
+      alvo.vinculos=historico(...(original.vinculos||[]),...referencias(original,rede.contaDe(original)).vinculos,original);
+      alvo.empresaUsuario='';alvo.empresa='';delete alvo.legado;
+      alvo.acessoUsuario=dadosDeAcesso(existente,true).usuario;
+      const {data,error}=await sb.rpc('dmd_rede_transferir_individual',{p_antes:antes,p_depois:usuarios,p_versoes:versoes,p_ficha:alvo,
+        p_alvo:origem,p_operacao:body.operacaoId,p_assinatura:body.assinatura,p_autor:autor.usuario});
+      if(error?.message?.includes('REDE_CARTEIRA_MUDOU')) falha(409,'A carteira mudou. Atualize a lista e confira os novos totais.');
+      if(error?.message?.includes('REDE_CONFLITO')) falha(409,'O cadastro mudou. Atualize a lista antes de transferir.');
+      if(error?.message?.includes('REDE_OPERACAO_CONFLITO')) falha(409,'Esta confirmação já foi utilizada.');
+      if(error||!data?.ok)throw Error('A confirmação da transferência não chegou. Tente novamente para consultar o resultado.');
+      return {status:200,data};
+    } else if(op==='excluir') {
       if(tipo==='imobiliaria' && rede.equipe(original).length) return bloquear('equipe','Transfira ou desvincule os corretores antes de excluir esta imobiliária.',id);
       if(tipo==='corretor') retirarVinculos();
       if(possuiConta) removerConta(u);

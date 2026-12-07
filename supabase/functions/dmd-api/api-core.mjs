@@ -16,6 +16,7 @@ import { Buffer } from 'node:buffer';
 import SEED from './seed-units.json' with { type: 'json' };
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const loginDaProposta = p => p?.carteiraUsuario || p?.corretorUsuario;
 
 // ===== senhas EM REPOUSO: sal + KDF lento (scrypt) =====
 // O cliente SEMPRE calcula/envia sha256(senha) ("clientHash"). O servidor guarda scrypt(clientHash, sal).
@@ -299,12 +300,13 @@ export const handler = async (event) => {
     previsao_custo_operacoes: getStore('previsao_custo_operacoes'),
     comercial: getStore('comercial'),
     experience_ciclos: getStore('experience_ciclos'),
+    rede_transferencias: getStore('rede_transferencias'),
   };
 
   try {
     if (action === 'cadastroRede') {
       const usr = await validarUsuario(stores.cfg,body.auth,false);
-      const result=await executarCadastroRede(body,usr,{sb,cfg:stores.cfg,sha,guardaSenha,confereSenha});
+      const result=await executarCadastroRede(body,usr,{sb,cfg:stores.cfg,transferencias:stores.rede_transferencias,sha,guardaSenha,confereSenha});
       return json(result.status,result.data);
     }
     if (action === 'gestaoComercial' || action === 'experience') {
@@ -327,6 +329,8 @@ export const handler = async (event) => {
           Buffer.byteLength(JSON.stringify(registro), 'utf8') > 196608) return json(400, { erro: 'Registro comercial inválido.' });
       if (['corretor','imobiliaria'].includes(registro.tipo)) {
         const anterior=await stores.comercial.get(registro.id,{type:'json'});
+        if(anterior?.ultimaTransferenciaCarteira)registro.ultimaTransferenciaCarteira=anterior.ultimaTransferenciaCarteira;
+        else delete registro.ultimaTransferenciaCarteira;
         if(anterior?.cadastroGerenciado){
           const identidade=['ativo','acessoUsuario','empresaUsuario','empresa','nome'];
           if(identidade.some(k=>(registro[k]??'')!==(anterior[k]??'')))return json(409,{erro:'Use Editar cadastro na gestão da rede para alterar nome, acesso ou vínculo desta ficha.'});
@@ -449,7 +453,7 @@ export const handler = async (event) => {
       // Backup completo: as stores de REGISTROS, achatadas com `_col`, numa
       // paginação única (cursor "store|key"). Binários (fotos, PDFs) ficam de
       // fora — como em todos os backups do hub.
-      const ORDEM = ['unidades', 'propostas', 'leads', 'reservas', 'envios', 'enviosEv', 'cfg', 'precos_historico', 'vendas_condicoes', 'previsao_custo', 'previsao_custo_operacoes', 'vendas_recebimentos', 'comercial', 'experience_ciclos'];
+      const ORDEM = ['unidades', 'propostas', 'leads', 'reservas', 'envios', 'enviosEv', 'cfg', 'precos_historico', 'vendas_condicoes', 'previsao_custo', 'previsao_custo_operacoes', 'vendas_recebimentos', 'comercial', 'experience_ciclos', 'rede_transferencias'];
       const [aStore, aKey] = String(body.after || '').split('|');
       const registros = [];
       let nextAfter = null;
@@ -604,7 +608,7 @@ export const handler = async (event) => {
       if(!proposta) return json(409,{erro:'Confirme a gravação da proposta antes de gerar o link.'});
       if(!ehGestaoOperacional(usr)) {
         const meus = new Set([usr.usuario,...(usr.loginsAntigos||[])]);
-        if(!meus.has(proposta.corretorUsuario)||(!ehMasterDe(usr)&&!nomesDoCorretor(usr,String(body.comoCorretor||'')).has(proposta.corretor||''))) return json(403,{erro:'Proposta de outro corretor.'});
+        if(!meus.has(loginDaProposta(proposta))||(!ehMasterDe(usr)&&!nomesDoCorretor(usr,String(body.comoCorretor||'')).has(proposta.corretor||''))) return json(403,{erro:'Proposta de outro corretor.'});
       }
       if(String(proposta.unidade)!==unidade || String(proposta.cliente)!==String(body.cliente||'') || Math.abs(Number(proposta.neg)-Number(body.valor))>.01) return json(409,{erro:'Os dados da proposta mudaram. Atualize antes de gerar o link.'});
       if(body.leadId) {
@@ -636,6 +640,7 @@ export const handler = async (event) => {
         empresa: String(body.empresa || '').slice(0, 60), propostaId: String(body.propostaId || '').slice(0, 200),
         leadId: String(body.leadId || '').slice(0, 60), // amarra ao cliente no CRM → o sinal volta pro corretor certo
         por: usr.usuario, em: now(), views: 0, firstView: null, lastView: null, eventos: [],
+        ...(proposta.carteiraUsuario?{carteiraUsuario:proposta.carteiraUsuario,carteiraTransferencia:proposta.carteiraTransferencia}:{}),
       });
       const confirmado = await stores.envios.get(id,{type:'json'});
       if(!confirmado) throw Error('O arquivamento não foi confirmado. Tente novamente.');
@@ -662,7 +667,7 @@ export const handler = async (event) => {
       let envios = le.filter(r => r.valor).map(({key,valor}) => ({id:key,...valor,eventos:[]}));
       if (!ehGestaoOperacional(usr)) { // admin e domo veem TUDO; demais, só o próprio
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
-        envios = envios.filter((e) => meus.has(e.por)); // isolamento entre empresas
+        envios = envios.filter((e) => meus.has(e.carteiraUsuario || e.por));
         const como = String(body.comoCorretor || '').trim();
         if (!ehMasterDe(usr)) { const meusNomes = nomesDoCorretor(usr, como); envios = envios.filter((e) => meusNomes.has(e.corretor || '')); }
       }
@@ -682,7 +687,7 @@ export const handler = async (event) => {
       if(!e)return json(404,{erro:'Envio não localizado.'});
       if(!ehGestaoOperacional(usr)){
         const meus=new Set([usr.usuario,...(usr.loginsAntigos||[])]);
-        if(!meus.has(e.por)||(!ehMasterDe(usr)&&!nomesDoCorretor(usr,String(body.comoCorretor||'')).has(e.corretor||'')))return json(403,{erro:'Envio de outro corretor.'});
+        if(!meus.has(e.carteiraUsuario||e.por)||(!ehMasterDe(usr)&&!nomesDoCorretor(usr,String(body.comoCorretor||'')).has(e.corretor||'')))return json(403,{erro:'Envio de outro corretor.'});
       }
       if(!['pendente','contato','concluido'].includes(body.etapa))return json(400,{erro:'Etapa inválida.'});
       const data=String(body.data||'');if(data&&!/^\d{4}-\d{2}-\d{2}$/.test(data))return json(400,{erro:'Data inválida.'});
@@ -928,7 +933,7 @@ export const handler = async (event) => {
         for (const b of blobs) {
           try {
             const p = await stores.propostas.get(b.key, { type: 'json' });
-            if (p && p.corretorUsuario === de) { await stores.propostas.setJSON(b.key, { ...p, corretorUsuario: para }); movidas++; }
+            if (p && loginDaProposta(p) === de) { await stores.propostas.setJSON(b.key, { ...p, [p.carteiraUsuario?'carteiraUsuario':'corretorUsuario']: para }); movidas++; }
           } catch (e) { falhas++; } // uma proposta falhar não aborta as demais
         }
       } catch (e) { /* list() indisponível; o alias cobre a visibilidade */ }
@@ -1036,7 +1041,7 @@ export const handler = async (event) => {
       // admin e domo veem TODAS; a EMPRESA vê as dela; dentro dela o MASTER vê todos os corretores e o corretor comum só as suas
       if (!ehGestaoOperacional(usr)) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]); // inclui logins antigos (após rename)
-        propostas = propostas.filter((p) => meus.has(p.corretorUsuario));
+        propostas = propostas.filter((p) => meus.has(loginDaProposta(p)));
         if (!ehMasterDe(usr)) {
           const como = String(body.comoCorretor || '').trim();
           const meusNomes = nomesDoCorretor(usr, como);
@@ -1049,14 +1054,19 @@ export const handler = async (event) => {
       const usr = await validarUsuario(stores.cfg, body.auth, false);
       if (!usr) return json(403, { erro: 'sessão inválida' });
       const p = body.proposta || {};
+      // A propriedade da carteira e o recibo são definidos pela transferência no servidor.
+      delete p.carteiraUsuario;
+      delete p.carteiraTransferencia;
       if (!p.id || !/^p-[\w.-]+$/.test(String(p.id))) return json(400, { erro: 'proposta sem id válido' });
       // unidadeId é refletido no HTML do admin (Histórico) — restringe ao formato esperado (anti-XSS/injeção)
       if (p.unidadeId != null) p.unidadeId = String(p.unidadeId).replace(/[^\w -]/g, '').slice(0, 40);
       const existente = await stores.propostas.get(p.id, { type: 'json' });
+      if(!existente && !ehGestaoComercial(usr) && (usr.nomesBloqueados||[]).includes(String(p.corretor||body.comoCorretor||'').trim()))
+        return json(409,{erro:'Este corretor saiu da equipe. Entre com o login atual para criar a proposta.'});
       // dono: não-admin não mexe em proposta de OUTRO (checa login atual + aliases)
-      if (!ehGestaoComercial(usr) && existente && existente.corretorUsuario) {
+      if (!ehGestaoComercial(usr) && loginDaProposta(existente)) {
         const meus = new Set([usr.usuario, ...(usr.loginsAntigos || [])]);
-        if (!meus.has(existente.corretorUsuario)) return json(403, { erro: 'proposta pertence a outro usuário' });
+        if (!meus.has(loginDaProposta(existente))) return json(403, { erro: 'proposta pertence a outro usuário' });
         // corretor comum (login compartilhado) só edita as PRÓPRIAS — o master edita todas da empresa (mesmo padrão dos leads)
         if (!ehMasterDe(usr)) {
           const meusNomes = nomesDoCorretor(usr, String(p.corretor || body.comoCorretor || '').trim());
@@ -1064,7 +1074,7 @@ export const handler = async (event) => {
         }
       }
       // AUTORIA IMUTÁVEL: proposta que já existe mantém quem a criou (nem admin nem outro corretor rouba)
-      if (existente && existente.corretorUsuario) {
+      if (loginDaProposta(existente)) {
         p.corretor = existente.corretor; p.corretorUsuario = existente.corretorUsuario; p.corretorTel = existente.corretorTel;
         p.corretorPapel = existente.corretorPapel; p.corretorEmpresa = existente.corretorEmpresa;
         if(existente.corretorId)p.corretorId=existente.corretorId;else delete p.corretorId;
@@ -1125,6 +1135,7 @@ export const handler = async (event) => {
       const origNome = nrm(lead.corretorNome);
       // 1) o LEAD
       const leadNovo = { ...lead, ...donoNovo, atualizadoEm: now() };
+      if(corAlvo?.id)leadNovo.corretorId=corAlvo.id;else delete leadNovo.corretorId;
       await stores.leads.setJSON(leadId, leadNovo);
       // 2) as PROPOSTAS do MESMO cliente E do MESMO corretor de origem (e dentro do escopo do reatribuidor)
       const reprops = [];
@@ -1134,10 +1145,12 @@ export const handler = async (event) => {
           const p = await stores.propostas.get(b.key, { type: 'json' });
           if (!p) continue;
           if (nrm(p.cliente) !== cliNrm) continue;
-          if (!podeSobre(p.corretorUsuario)) continue;
-          if (p.corretorUsuario !== origUsuario || nrm(p.corretor) !== origNome) continue;
+          const loginOrigem=loginDaProposta(p);
+          if (!podeSobre(loginOrigem) || loginOrigem!==origUsuario) continue;
+          if (p.corretorId && lead.corretorId ? p.corretorId!==lead.corretorId : nrm(p.corretor)!==origNome) continue;
           const pn = { ...p, ...propNovo, atualizadoEm: now() };
-          delete pn.corretorId;
+          if(corAlvo?.id)pn.corretorId=corAlvo.id;else delete pn.corretorId;
+          if(p.carteiraUsuario)pn.carteiraUsuario=alvoUsuario;
           await stores.propostas.setJSON(b.key, pn);
           reprops.push(pn);
         }
@@ -1245,6 +1258,8 @@ export const handler = async (event) => {
       const existente = await stores.leads.get(l.id, { type: 'json' });
       const como = String(body.comoCorretor || '').trim();
       // senha da equipe não pode agir (nem criar) em nome do master
+      if(!existente && !ehGestaoComercial(usr) && (usr.nomesBloqueados||[]).includes(como))
+        return json(409,{erro:'Este corretor saiu da equipe. Entre com o login atual para cadastrar o cliente.'});
       const _mn = (((usr.corretores || [])[0] || {}).nome || '');
       if (usr.papel !== 'admin' && !usr.coordenadorComercial && !usr._ehMaster && _mn && como === _mn) return json(403, { erro: 'a senha da equipe não permite agir como master' });
       if (!ehGestaoComercial(usr) && existente) {
