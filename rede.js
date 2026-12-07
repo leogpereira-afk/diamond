@@ -24,10 +24,10 @@
     const u=STORE.getUser(), agora=Date.now();
     if(ultimaConsulta && ultimaConsulta.usuario===u.usuario && ultimaConsulta.senhaHash===u.senhaHash && ultimaConsulta.ate>agora)return ultimaConsulta.promise;
     const consulta={usuario:u.usuario,senhaHash:u.senhaHash,ate:agora+15000};
-    consulta.promise=w.ComercialStore.listar('corretor').then(rows=>rows.filter(r=>r.tipo==='corretor')).catch(err=>{if(ultimaConsulta===consulta)ultimaConsulta=null;throw err;});
+    consulta.promise=w.ComercialStore.listar('corretor').then(rows=>rows.filter(r=>r.tipo==='corretor' && r.ativo!==false)).catch(err=>{if(ultimaConsulta===consulta)ultimaConsulta=null;throw err;});
     ultimaConsulta=consulta;return consulta.promise;
   }
-  const autor=p=>({corretorId:p.id,chave:'rede:'+p.id,nome:p.nome,usuario:p.empresaUsuario||'rede-'+p.id,empresa:p.empresa||'Avulso',telefone:p.telefone||'',papel:'corretor'});
+  const autor=p=>({corretorId:p.id,chave:'rede:'+p.id,nome:p.nome,usuario:p.empresaUsuario||p.acessoUsuario||'rede-'+p.id,empresa:p.empresa||'Avulso',telefone:p.telefone||'',papel:'corretor'});
   async function preencherAutores(select,lista,selecionado){
     if(!select||!acesso())return;
     try{
@@ -127,11 +127,11 @@
     host.innerHTML=`<header class="rede-top">
       <div class="rede-titulo">
         <h2><button type="button" class="rede-alternar" aria-controls="rede-conteudo" aria-expanded="${vista.expandida}">
-          <span class="rede-seta" aria-hidden="true"></span>Rede comercial
+          <span class="rede-seta" aria-hidden="true"></span>${host.dataset.resultados ? 'Resultados da rede' : 'Rede comercial'}
         </button></h2>
-        <p>Corretores, imobiliárias e resultados por período.</p>
+        <p>${host.dataset.resultados ? 'Propostas e vendas por corretor e período.' : 'Corretores, imobiliárias e resultados por período.'}</p>
       </div>
-      <div class="rede-acoes">
+      <div class="rede-acoes"${host.dataset.resultados?' hidden':''}>
         <button type="button" class="btn-mini" data-novo="imobiliaria">Cadastrar imobiliária</button>
         <button type="button" class="btn-lime" data-novo="corretor">Cadastrar corretor</button>
       </div>
@@ -271,5 +271,5 @@
       };
     }
   }
-  w.DiamondRede={render,listaPessoas,confirmarEnvio,preencherAutores,preencherVendas};
+  w.DiamondRede={render,fotoCompacta,invalidar:()=>{ultimaConsulta=null;},listaPessoas,confirmarEnvio,preencherAutores,preencherVendas};
 })(window);

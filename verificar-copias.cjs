@@ -14,3 +14,5 @@ test('proposta e referência de preço usam as mesmas regras no navegador e serv
 test('caixa usa o mesmo motor de parcelas e baixas no navegador e servidor',()=>{
   assert.equal(fs.readFileSync('supabase/functions/dmd-api/caixa-domain.js','utf8'),fs.readFileSync('caixa-domain.js','utf8'));
 });
+
+test('identidade da rede no navegador e na função',()=>{assert.equal(fs.readFileSync('rede-domain.js','utf8'),fs.readFileSync('supabase/functions/dmd-api/rede-domain.js','utf8'));});

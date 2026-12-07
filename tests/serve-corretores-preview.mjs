@@ -1,6 +1,7 @@
+import {postgresRede} from './postgres-rede.mjs';
 // Preview local com registros fictícios e transporte restrito ao próprio servidor.
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {backend,source} from './helpers.mjs';
-const root=fileURLToPath(new URL('../',import.meta.url));const b=backend();
+const root=fileURLToPath(new URL('../',import.meta.url));const pg=process.env.DMD_TEST_PGLITE?await postgresRede():null;const b=backend({confirmarRede:pg?.confirmar});
 b.table('unidades').set('u-1',{id:'u-1',unidade:'1',status:'Disponível',precoBase:300000,area:40,andar:4,desconto:0,atualizadoEm:'2026-09-09T20:00:00Z'});
 b.table('unidades').set('u-2',{id:'u-2',unidade:'2',status:'Vendido',compradorNome:'Cliente de teste',vendedorNome:'Teste',vendedorEmpresa:'Domo',precoBase:350000,area:45,andar:4,desconto:0,atualizadoEm:'2026-09-09T20:00:00Z'});
 for(const [id,unidade,prazo,cliente] of [['u-3','3','','Cliente sem prazo'],['u-4','4','2026-01-01T10:00:00Z','Cliente vencido'],['u-5','5','2027-12-31T20:00:00Z','Cliente ativo']])b.table('unidades').set(id,{id,unidade,status:'Reservado',precoBase:320000,area:42,andar:4,desconto:0,reserva:{prazo,cliente,corretor:'Teste',empresa:'Domo'},atualizadoEm:'2026-09-09T20:00:00Z'});
@@ -13,6 +14,10 @@ b.table('cfg').set('usuarios', [
  {usuario:'parque',nome:'Parque Negócios · demonstração',hash:'fake',papel:'corretor',ativo:false,corretores:[{nome:'Rafael de teste'}]},
  {usuario:'admin',nome:'Admin de teste',hash:'fake',papel:'admin',ativo:true}
 ]);
+b.table('cfg').get('usuarios').push({usuario:'ninademo',nome:'Nina de teste',hash:'fake',papel:'corretor',tipoCadastro:'autonomo',corretorId:'cor-nina',ativo:true,corretores:[{id:'cor-nina',nome:'Nina de teste'}]});
+b.table('comercial').set('cor-nina',{id:'cor-nina',tipo:'corretor',nome:'Nina de teste',empresaUsuario:'',acessoUsuario:'ninademo',_versao:1});
+b.table('comercial').set('cor-lia',{id:'cor-lia',tipo:'corretor',nome:'Lia de teste',telefone:'',empresaUsuario:'',_versao:1});
+b.table('propostas').set('p-lia',{id:'p-lia',corretorId:'cor-lia',corretor:'Lia de teste',criadoEm:'2026-09-09T12:00:00Z'});
 const session={usuario:'domo',senhaHash:'fake',nome:'Domo',papel:'corretor',ehMaster:true,temSenhaEquipe:true,corretores:[{nome:'Teste'}],corretorAtivo:{nome:'Teste'},empresa:'Domo'};
 b.table('propostas').set('p-teste-scp',{id:'p-teste-scp',unidadeId:'u-2',unidade:'2',cliente:'Cliente de teste',clienteTel:'',corretor:'Corretor original',corretorUsuario:'domo',corretorEmpresa:'Domo',neg:270000.45,forma:'scp',formaLabel:'SCP',leadId:'lead-teste',criadoEm:'2026-07-20T15:00:00Z',inp:{desc10:true,p12:true,corr:2}});
 b.table('propostas').set('p-teste-comum',{id:'p-teste-comum',unidadeId:'u-1',unidade:'1',cliente:'Cliente de teste',corretor:'Teste',corretorUsuario:'domo',neg:300000,forma:'perso',formaLabel:'Personalizado',leadId:'lead-teste',criadoEm:'2026-09-09T15:00:00Z',inp:{entradaPct:20,finalPct:30,nParcelas:24,chavesMes:36,dataProposta:'2026-09-09',diaVenc:10}});

@@ -1,3 +1,4 @@
+import {executarCadastroRede,sincronizarElenco} from '../supabase/functions/dmd-api/cadastro-rede-api.mjs';
 import {executarExperience} from '../supabase/functions/dmd-api/experience-api.mjs';
 import {executarNegociacoes} from '../supabase/functions/dmd-api/negociacoes-api.mjs';
 import {executarCondicoes} from '../supabase/functions/dmd-api/condicoes-api.mjs';
@@ -9,7 +10,7 @@ import crypto from 'node:crypto';
 export const root=new URL('../',import.meta.url);
 export const source=p=>fs.readFileSync(new URL(p,root),'utf8');
 export const copy=v=>v==null?null:JSON.parse(JSON.stringify(v));
-export function backend({secrets={},beforeWrite=null,failEvent=false,beforePrecoCommit=null,failPrecoCommit=false,beforeCfgCommit=null,beforeReservaCommit=null,beforeCondicoesCommit=null,beforePrevisaoCommit=null,failPrevisaoCommit=false,losePrevisaoResponse=false,beforeRecebimentoCommit=null,failRecebimentoCommit=false,loseRecebimentoResponse=false}={}){
+export function backend({confirmarRede=null,secrets={},beforeWrite=null,failEvent=false,beforePrecoCommit=null,failPrecoCommit=false,beforeCfgCommit=null,beforeReservaCommit=null,beforeCondicoesCommit=null,beforePrevisaoCommit=null,failPrevisaoCommit=false,losePrevisaoResponse=false,beforeRecebimentoCommit=null,failRecebimentoCommit=false,loseRecebimentoResponse=false}={}){
  const reads=[];const tables=new Map();const table=n=>{if(!tables.has(n))tables.set(n,new Map());return tables.get(n);};
  table('cfg').set('usuarios',[{usuario:'domo',nome:'Domo',hash:'fake',papel:'corretor',ativo:true,corretores:[{nome:'Teste'}]},{usuario:'admin',hash:'fake',papel:'admin',ativo:true},{usuario:'cliente',hash:'fake',papel:'cliente',ativo:true}]);table('cfg').set('cfg',{});
  table('unidades').set('u-1',{id:'u-1',unidade:'1',status:'Disponível',precoBase:300000,obs:'interno'});
@@ -19,6 +20,7 @@ export function backend({secrets={},beforeWrite=null,failEvent=false,beforePreco
  const canonical=v=>v&&typeof v==='object'?(Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}'):JSON.stringify(v);
  let previsaoLock=Promise.resolve(),previsaoResponseLost=false;
  const sb={from:n=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:copy(table(n).get('diamond'))})})})}),rpc:async(name,p)=>{
+ if(name==='dmd_rede_confirmar')return confirmarRede?confirmarRede(table,p):{error:{message:'Configure DMD_TEST_PGLITE para testar a transação de cadastro.'}};
  if (name==='dmd_comercial_pagina') {
   const rows=[...table('comercial')].filter(([k,v])=>k>p.p_depois&&(!p.p_tipo||v.tipo===p.p_tipo)).sort(([a],[b])=>a<b?-1:a>b?1:0).slice(0,51);
   return {data:rows.map(([chave,v])=>{const registro=copy(v);if(p.p_sem_fotos&&['corretor','imobiliaria'].includes(v.tipo))delete registro.foto;return {chave,registro};})};
@@ -125,7 +127,7 @@ export function backend({secrets={},beforeWrite=null,failEvent=false,beforePreco
  const vc=vm.createContext({sb,getStore,crypto,Date,structuredClone});vm.runInContext(source('supabase/functions/dmd-api/vagas-domain.js'),vc);vm.runInContext(source('supabase/functions/dmd-api/vagas-api.mjs').replace(/^import .*;\n/gm,'').replaceAll('export async function','async function')+';globalThis.executar=executarVagas;',vc);
  const cc=vm.createContext({sb,getStore,crypto,Date});vm.runInContext(source('supabase/functions/dmd-api/clientes-api.mjs').replace(/^import .*;\n/gm,'').replaceAll('export async function','async function')+';globalThis.executar=executarClienteCadastro;',cc);
  const pc=vm.createContext({sb,getStore,crypto,Date});vm.runInContext(source('supabase/functions/dmd-api/precos-api.mjs').replace(/^import .*;\n/gm,'').replaceAll('export async function','async function')+';globalThis.executar=executarPrecos;',pc);
- const context=vm.createContext({crypto,Buffer,Date,Math,SEED:[],sb,executarExperience,executarNegociacoes,executarRecebimentos:(body,usr)=>executarRecebimentos(body,usr,{getStore,sb}),executarCondicoes:(body,usr)=>executarCondicoes(body,usr,{getStore,sb}),executarPrevisaoCusto:(body,usr)=>executarPrevisaoCusto(body,usr,{getStore,sb}),executarClienteCadastro:cc.executar,executarReservas:rc.executar,executarPrecos:pc.executar,executarVagas:vc.executar,connectLambda:()=>{},getStore,Deno:{env:{get:k=>k==='DMD_TOKEN'?'fake-gate':k==='DMD_ROTINA_TOKEN'?'fake-backup':secrets[k]}}});
+ const context=vm.createContext({executarCadastroRede,sincronizarElenco,structuredClone,crypto,Buffer,Date,Math,SEED:[],sb,executarExperience,executarNegociacoes,executarRecebimentos:(body,usr)=>executarRecebimentos(body,usr,{getStore,sb}),executarCondicoes:(body,usr)=>executarCondicoes(body,usr,{getStore,sb}),executarPrevisaoCusto:(body,usr)=>executarPrevisaoCusto(body,usr,{getStore,sb}),executarClienteCadastro:cc.executar,executarReservas:rc.executar,executarPrecos:pc.executar,executarVagas:vc.executar,connectLambda:()=>{},getStore,Deno:{env:{get:k=>k==='DMD_TOKEN'?'fake-gate':k==='DMD_ROTINA_TOKEN'?'fake-backup':secrets[k]}}});
  const load=p=>{const code=source(p).replace(/^import .+;\n/gm,'').replace('export const handler','const handler');const c=vm.createContext({...context});vm.runInContext(code+';globalThis.testHandler=handler;',c);return c.testHandler;};
  const api=load('supabase/functions/dmd-api/api-core.mjs'),pub=load('supabase/functions/dmd-p/p-core.mjs');
  return {table,reads,publicGet:async(query={})=>pub({httpMethod:'GET',path:'/pp-aaaaaaaaaaaaaaaa',headers:{},queryStringParameters:query}),request:async(action,body={},user='domo',token='fake-gate')=>{const r=await api({httpMethod:'POST',headers:{'x-token':token},body:JSON.stringify({action,...body,...(user?{auth:{usuario:user,senhaHash:'fake'}}:{})})});return {status:r.statusCode,...JSON.parse(r.body)};},pub:async(body={},query={})=>{const r=await pub({httpMethod:'POST',path:'/pp-aaaaaaaaaaaaaaaa',headers:{},queryStringParameters:query,body:JSON.stringify(body)});return {status:r.statusCode,...JSON.parse(r.body)};}};

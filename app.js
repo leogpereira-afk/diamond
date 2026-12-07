@@ -237,7 +237,7 @@
                         ? '<span class="tag-master" title="você entrou com a senha de master">🔑</span>'
                           + (STORE.ehDomo() ? ' <a href="#" id="topo-trocar" class="topo-acao">trocar</a>' : '')
                         : ' <a href="#" id="topo-trocar" class="topo-acao">trocar</a>')
-                    : '') + (u.ehMaster ? ' <a href="#" id="topo-equipe" class="topo-acao">equipe</a>' : '')}</span>
+                    : '') + (u.ehMaster && u.tipoCadastro!=='autonomo' ? ' <a href="#" id="topo-equipe" class="topo-acao">equipe</a>' : '')}</span>
                  <button class="btn-mini" id="btn-sair">sair</button>` : ''}
         </div>
       </div>${window.DiamondNavegacao?.html({allowed:!!u && STORE.podeVerPainel(),isAdmin:STORE.isAdmin(),comercial:!!window.ComercialStore?.podeAcessar(),hash:location.hash||'#/home'})||''}`;
@@ -433,7 +433,7 @@
   // O 1º corretor é o MASTER (responsável): não pode ser removido pela empresa (só pelo admin).
   function vGerenciarCorretores() {
     if (STORE.isAdmin()) { location.hash = '#/admin/corretores'; render(); return; } // admin usa o painel completo
-    if (!(STORE.getUser() || {}).ehMaster) { toast('Só o master gerencia a equipe.', true); return; } // servidor também barra
+    if (!(STORE.getUser() || {}).ehMaster || STORE.getUser().tipoCadastro==='autonomo') { location.hash='#/home'; toast('Esta conta não gerencia equipe.', true); return; } // servidor também barra
     _painelEquipe = true;
     $('#topo').innerHTML = '';
     const u = STORE.getUser() || {};
@@ -2835,7 +2835,7 @@
     tab = tab && tabs.some(([id]) => id === tab) ? tab : tabs[0][0]; // aba não permitida p/ o papel → 1ª disponível
     app().innerHTML = `
       <div class="admin dv-workspace" data-area="${tab}">
-        ${tab==='painel'?'':(window.DiamondVisual?.heading(tab,tabs.find(([id])=>id===tab)[1],({vendas:'Consulte compradores e a situação de cada unidade.',historico:'Condições originais, documentos e histórico de propostas.',clientes:'Cadastros, atendimento e próximos contatos.',negociacoes:'Decisões e próximos passos da equipe Domo.',envios:'Documentos compartilhados e acompanhamento dos retornos.',reservas:'Pedidos, prazos e decisões de reserva.',vagas:'Disponibilidade e vínculos das vagas de garagem.',corretores:'Imobiliárias, responsáveis e acessos da equipe.',unidades:'Tabela comercial, disponibilidade e informações das unidades.',predio:'Fotos, plantas e apresentação do empreendimento.',config:'Condições comerciais e preferências do sistema.',saude:'Sincronização e disponibilidade dos serviços.'})[tab]||'Gestão Diamond','<a class="btn-mini" href="#/admin/painel">Voltar ao painel</a>')||'')}
+        ${tab==='painel'?'':(window.DiamondVisual?.heading(tab,tabs.find(([id])=>id===tab)[1],({vendas:'Consulte compradores e a situação de cada unidade.',historico:'Condições originais, documentos e histórico de propostas.',clientes:'Cadastros, atendimento e próximos contatos.',negociacoes:'Decisões e próximos passos da equipe Domo.',envios:'Documentos compartilhados e acompanhamento dos retornos.',reservas:'Pedidos, prazos e decisões de reserva.',vagas:'Disponibilidade e vínculos das vagas de garagem.',corretores:'Imobiliárias, corretores autônomos e equipes de vendas.',unidades:'Tabela comercial, disponibilidade e informações das unidades.',predio:'Fotos, plantas e apresentação do empreendimento.',config:'Condições comerciais e preferências do sistema.',saude:'Sincronização e disponibilidade dos serviços.'})[tab]||'Gestão Diamond','<a class="btn-mini" href="#/admin/painel">Voltar ao painel</a>')||'')}
         <div id="aba-corpo"></div>
       </div>`;
     ({ painel: () => abrirRecursos('painel', () => window.DiamondGestao.render({compradorVenda})), unidades: aUnidades, predio: aPredio, config: aConfig, corretores: aCorretores, clientes: aClientes, historico: aHistorico, envios: aEnvios, negociacoes: () => window.DiamondNegociacoes.render(), saude: aSaude, vendas: aVendas, reservas: () => window.DiamondReservas.render(), vagas: aVagas }[tab] || (soDomo ? aVendas : aUnidades))();
@@ -3481,25 +3481,26 @@
 
   function aCorretores() {
     if (STORE.ehCoordenador?.() && !STORE.ehDomo() && !STORE.isAdmin()) {
-      $('#aba-corpo').innerHTML='<div id="rede-comercial"></div>';
+      $('#aba-corpo').innerHTML='<div id="cadastro-rede" data-consulta="true"></div><div id="rede-comercial"></div>';
+      window.DiamondCadastroRede.render($('#cadastro-rede'));
       window.DiamondRede.render($('#rede-comercial'));
       return;
     }
-    // O domo (super) usa esta MESMA tela, mas enxuta: cria e gerencia
-    // corretores/imobiliárias, sem a seção de administradores nem a de modo
-    // apresentação — que continuam só para o admin. O servidor também barra.
-    // Ao ABRIR, puxa dados frescos uma vez: sem isto, salvar a senha de uma
-    // empresa a partir de um cache velho manda um login que o servidor não acha
-    // ("empresa não encontrada"). Não repuxa se há edição pendente (_sujo) nem
-    // em rajada (janela de 8s), pra não entrar em laço de re-render.
-    if (Date.now() - (aCorretores._lastPull || 0) > 8000 && !_sujo) {
-      aCorretores._lastPull = Date.now();
-      STORE.pull().finally(() => { if (location.hash === '#/admin/corretores' && !_sujo && !$('#rede-comercial form')) aCorretores(); });
-    }
+    $('#aba-corpo').innerHTML='<div id="cadastro-rede"></div><div id="rede-comercial" data-resultados="true"></div><section class="gestao-corretores" aria-label="Configurações de acesso"></section>';
+    const ranking=$('#rede-comercial'),bloco=$('.gestao-corretores');
+    window.DiamondCadastroRede.render($('#cadastro-rede'),()=>window.DiamondRede.render(ranking));
+    window.DiamondRede.render(ranking);
+    bloco.addEventListener('input',()=>{_sujo=true;});
+    configurarAcessosRede(bloco);
+    STORE.pull().then(()=>{
+      if(bloco.isConnected && !_sujo && !bloco.contains(document.activeElement) && !bloco.querySelector('details[open]')) configurarAcessosRede(bloco);
+    }).catch(()=>{});
+  }
+
+  function configurarAcessosRede(bloco) {
     const soDomo = !STORE.isAdmin();
     const usuarios = STORE.getUsuarios();
     const admins = usuarios.filter((u) => u.papel === 'admin');
-    const empresas = usuarios.filter((u) => u.papel !== 'admin' && u.papel !== 'cliente').sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
     const clientes = usuarios.filter((u) => u.papel === 'cliente').sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
 
     const linhaAdmin = (u) => `
@@ -3512,19 +3513,8 @@
         <td><button class="btn-mini a-salvar">salvar</button> <button class="btn-mini btn-danger a-del" data-user="${esc(u.usuario)}">✕</button></td>
       </tr>`;
 
-    const totalCorretores = empresas.reduce((n, e) => n + (e.corretores || []).filter(c => (c.nome || '').trim()).length, 0);
-    const filtroCor = aCorretores.filtro || {busca: '', estado: 'todas'};
-    aCorretores.filtro = filtroCor;
-    $('#aba-corpo').innerHTML = `
-      <div id="rede-comercial"></div><section class="gestao-corretores" aria-label="Gestão de imobiliárias e corretores">
-      <div class="cor-gestao-top"><div><span class="cor-eyebrow">REDE DE VENDAS</span><h2>Equipes conectadas. Gestão em dia.</h2><p>Encontre sua imobiliária, organize os corretores e acompanhe os acessos.</p></div><button type="button" class="btn-lime" id="cor-nova">＋ Nova empresa</button></div>
-      <div class="cor-resumo" aria-label="Resumo da rede">
-        <button type="button" data-cor-filtro="todas">${uiIcon('building')}<span>Empresas</span><strong>${empresas.length}</strong><small>Ver toda a rede</small></button>
-        <button type="button" data-cor-filtro="ativas">${uiIcon('key')}<span>Com acesso ativo</span><strong>${empresas.filter(e => e.ativo !== false).length}</strong><small>Empresas liberadas</small></button>
-        <div>${uiIcon('users')}<span>Corretores cadastrados</span><strong>${totalCorretores}</strong><small>Inclui os responsáveis</small></div>
-        <button type="button" data-cor-filtro="pendentes">${uiIcon('settings')}<span>Senha de equipe pendente</span><strong>${empresas.filter(e => e.ativo !== false && !e.temSenhaEquipe).length}</strong><small>Conferir acesso por empresa</small></button>
-      </div>
-      ${soDomo ? '<div class="nota">Aqui você cria e gerencia os <b>corretores</b> e as imobiliárias que enviam propostas. Os preços e a configuração do prédio ficam com o administrador.</div>' : `
+    bloco.innerHTML = `
+      ${soDomo ? '' : `
       <details class="cor-config"><summary>Administradores da Domo</summary><h3>Administradores (equipe Domo)</h3>
       <div class="tabela-wrap"><table class="tabela">
         <thead><tr><th>Login</th><th>Nome</th><th>Telefone</th><th>Ativo</th><th>Nova senha</th><th></th></tr></thead>
@@ -3539,71 +3529,8 @@
           </tr>
         </tbody></table></div></details>`}
 
-      <div class="cor-toolbar"><label>Buscar na rede<input id="cor-busca" type="search" value="${esc(filtroCor.busca)}" placeholder="Empresa, login ou corretor" autocomplete="off"></label><label>Situação do acesso<select id="cor-filtro"><option value="todas">Todas as empresas</option><option value="ativas">Com acesso ativo</option><option value="bloqueadas">Com acesso bloqueado</option><option value="pendentes">Senha de equipe pendente</option></select></label><button type="button" class="btn-mini" id="cor-limpar">Limpar filtros</button></div>
-      <div class="cor-lista-titulo"><h3>Imobiliárias e equipes</h3><p id="cor-resultado" role="status" aria-live="polite"></p></div>
-      <p class="cor-empty" id="cor-vazio" hidden>Nenhuma empresa encontrada. Tente outro nome ou limpe os filtros.</p>
-      ${empresas.map((e) => `
-        <div class="empresa-card${e.ativo === false ? ' empresa-travada' : ''}" data-user="${esc(e.usuario)}">
-          <div class="empresa-identidade"><div class="empresa-monograma" aria-hidden="true">${esc((e.nome || e.usuario).slice(0, 2).toUpperCase())}</div><div class="empresa-titulo"><h4>${esc(e.nome || e.usuario)}</h4><p>Login: ${esc(e.usuario)} · ${(e.corretores || []).length} ${(e.corretores || []).length === 1 ? 'corretor' : 'corretores'}</p></div><span class="cor-status ${e.ativo === false ? 'cor-status-bloqueado' : ''}">${e.ativo === false ? 'Acesso bloqueado' : 'Acesso ativo'}</span></div>
-          <details class="empresa-config"><summary>Dados e acessos <span class="cor-summary-note">Editar empresa, senhas e logomarca</span></summary>
-          <div class="empresa-cab">
-            <label>Nome da empresa<input class="e-nome" value="${esc(e.nome || '')}" placeholder="Nome da empresa"></label>
-            <label>Login<input class="e-login" value="${esc(e.usuario)}" placeholder="Login" autocomplete="off"></label>
-            <label>Telefone<input class="e-tel" type="tel" inputmode="tel" value="${esc(e.telefone || '')}" placeholder="Telefone"></label>
-          </div>
-          <p class="cor-help">O responsável (master) acompanha toda a equipe. A senha de equipe permite a cada corretor ver seus próprios clientes.</p>
-          <div class="senhas-lin">
-            <div class="cor-senha-grupo"><label>Nova senha do responsável<input class="e-senha" type="password" placeholder="Manter a senha atual" autocomplete="new-password"></label><button type="button" class="btn-mini e-senha-save">Salvar senha do responsável</button></div>
-            <div class="cor-senha-grupo"><label>Nova senha da equipe<input class="e-senha-eq" type="password" placeholder="Manter a senha atual" autocomplete="new-password"></label><button type="button" class="btn-mini e-senha-eq-save">Salvar senha da equipe</button></div>
-          </div>
-          <div class="e-logo-lin">
-            <span class="senha-tag">🖼️ logo</span>
-            <span class="e-logo-prev ${e.logoId ? '' : 'vazia'}" data-logoid="${esc(e.logoId || '')}">${e.logoId ? '' : 'sem logo'}</span>
-            <input type="file" class="e-logo-file" accept="image/png,image/jpeg,image/*" style="display:none">
-            <button type="button" class="btn-mini e-logo-btn">${e.logoId ? 'trocar logo' : 'adicionar logo'}</button>
-            ${e.logoId ? '<button type="button" class="btn-mini e-logo-del">remover</button>' : ''}
-            <span class="nota">sai centralizada na proposta, abaixo da barra do plano</span>
-          </div>
-          <div class="cor-acesso-acoes"><button type="button" class="btn-mini e-lock" data-ativo="${e.ativo !== false}">${e.ativo !== false ? 'Bloquear acesso da empresa' : 'Liberar acesso da empresa'}</button><button type="button" class="btn-mini btn-danger e-del" data-user="${esc(e.usuario)}" data-nome="${esc(e.nome || e.usuario)}">Excluir empresa</button></div>
-          </details>
-          <div class="corretores-box">
-            <div class="cor-equipe-titulo"><h5>Equipe de corretores</h5>${e.temSenhaEquipe ? '<span class="tag-ok">Senha de equipe definida</span>' : '<span class="tag-falta">Senha de equipe não definida</span>'}</div>
-            <p class="cor-help">Clique em um nome para editar. A chave identifica o responsável.</p>
-            <div class="cor-chips">
-              ${(e.corretores || []).map((c, i) => `<button type="button" class="cor-chip${i === 0 ? ' chip-master' : ''}" data-i="${i}" aria-expanded="false" aria-label="Editar ${esc(c.nome)}${i === 0 ? ', responsável' : ''}">${i === 0 ? '🔑 ' : ''}${esc(c.nome)}</button>`).join('')}
-              <button type="button" class="cor-chip chip-add" data-i="novo" aria-expanded="false">＋ Adicionar corretor</button>
-            </div>
-            <div class="cor-rows">
-              ${(e.corretores || []).map((c, i) => `<div class="cor-row oculto" data-i="${i}" data-nome0="${esc(c.nome)}">
-                ${i === 0 ? '<span class="master-tag">master</span>' : '<span class="cor-num">' + (i + 1) + '</span>'}
-                <input aria-label="Nome do corretor" class="ce-nome" value="${esc(c.nome)}" placeholder="nome">
-                <input aria-label="Telefone do corretor" class="ce-tel" type="tel" inputmode="tel" value="${esc(c.telefone || '')}" placeholder="telefone">
-                ${i === 0 ? '' : '<button class="btn-mini cor-master" title="Tornar este corretor o responsável">Definir responsável</button>'}
-                <button class="btn-mini cor-del" title="remover corretor">✕ remover</button>
-              </div>`).join('')}
-              <div class="cor-row cor-novo oculto" data-i="novo">
-                <span class="cor-num">+</span>
-                <input aria-label="Nome do novo corretor" class="ce-nome" placeholder="Nome do novo corretor">
-                <input aria-label="Telefone do corretor" class="ce-tel" type="tel" inputmode="tel" placeholder="telefone">
-              </div>
-            </div>
-          </div>
-          <div class="cor-card-rodape"><span class="cor-save-hint" role="status">Edite os dados e salve ao terminar.</span><button type="button" class="btn-lime e-salvar">Salvar alterações</button></div>
-        </div>`).join('')}
-
-      <details class="cor-config" id="cor-nova-form"><summary>Cadastrar nova empresa</summary>
-      <div class="cfg-rapida">
-        <label>Login<input id="ne-user" placeholder="ex.: orbi"></label>
-        <label>Nome da empresa<input id="ne-nome" placeholder="ex.: Orbi Imóveis"></label>
-        <label>Telefone<input id="ne-tel" type="tel" inputmode="tel" placeholder="telefone"></label>
-        <label>🔑 Senha do master<input id="ne-senha" type="password" placeholder="do responsável" autocomplete="new-password"></label>
-        <label>🔓 Senha da equipe<input id="ne-senha-eq" type="password" placeholder="dos corretores (opcional)" autocomplete="new-password"></label>
-        <button class="btn-lime" id="ne-criar">+ criar empresa</button>
-      </div>
-
-      </details>
       <details class="cor-config"><summary>Login único dos corretores <span class="cor-summary-note">${STORE.temSenhaCorretorGeral() ? 'Configurado' : 'Não configurado'}</span></summary><p class="cor-help">Configure o acesso compartilhado somente quando precisar alterar a entrada da rede.</p>
-      <div class="nota">Um acesso só para <b>todos</b> os corretores: usuário <b>corretor</b> + esta senha. Ao entrar, cada um clica no próprio nome. ${STORE.temSenhaCorretorGeral() ? '<b class="tag-ok">✓ senha definida</b>' : '<b class="tag-falta">⚠ ainda sem senha — o login único não funciona até você definir uma aqui</b>'}</div>
+      <div class="nota">As equipes das imobiliárias entram com o usuário <b>corretor</b> e esta senha. Ao entrar, cada um clica no próprio nome. ${STORE.temSenhaCorretorGeral() ? '<b class="tag-ok">✓ senha definida</b>' : '<b class="tag-falta">⚠ ainda sem senha — o login único não funciona até você definir uma aqui</b>'}</div>
       <div class="cfg-rapida">
         <label>Usuário<input value="corretor" readonly></label>
         <label>Senha única<input id="geral-senha" type="password" placeholder="${STORE.temSenhaCorretorGeral() ? '(trocar a senha)' : 'defina a senha (mín. 4)'}" autocomplete="new-password"></label>
@@ -3630,32 +3557,7 @@
             <td><button class="btn-mini" id="ncl-criar">criar</button></td>
           </tr>
         </tbody></table></div>
-      <div class="nota">Desmarcar <b>Ativo</b> revoga o acesso na hora. O que esse login enxerga se ajusta em <b>ADM → Config → Modo apresentação</b>.</div>`}</section>`;
-
-    window.DiamondRede?.render($('#rede-comercial'));
-    const normalizarBusca = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const filtrarRede = () => {
-      const busca = normalizarBusca(filtroCor.busca);
-      let visiveis = 0;
-      $$('.gestao-corretores .empresa-card').forEach(card => {
-        const e = empresas.find(e => e.usuario === card.dataset.user);
-        const texto = [$('.e-nome', card).value, $('.e-login', card).value, ...$$('.ce-nome', card).map(n => n.value)].join(' ');
-        const estado = filtroCor.estado;
-        const combina = estado === 'todas' || (estado === 'ativas' && e.ativo !== false) || (estado === 'bloqueadas' && e.ativo === false) || (estado === 'pendentes' && e.ativo !== false && !e.temSenhaEquipe);
-        card.hidden = !(combina && normalizarBusca(texto).includes(busca));
-        if (!card.hidden) visiveis++;
-      });
-      $('#cor-resultado').textContent = `${visiveis} de ${empresas.length} empresas`;
-      $('#cor-vazio').hidden = visiveis > 0;
-      $$('[data-cor-filtro]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.corFiltro === filtroCor.estado)));
-    };
-    $('#cor-busca').oninput = e => { filtroCor.busca = e.target.value; filtrarRede(); };
-    $('#cor-filtro').value = filtroCor.estado;
-    $('#cor-filtro').onchange = e => { filtroCor.estado = e.target.value; filtrarRede(); };
-    $('#cor-limpar').onclick = () => { filtroCor.busca = ''; filtroCor.estado = 'todas'; $('#cor-busca').value = ''; $('#cor-filtro').value = 'todas'; filtrarRede(); };
-    $$('[data-cor-filtro]').forEach(b => { b.onclick = () => { filtroCor.estado = b.dataset.corFiltro; $('#cor-filtro').value = filtroCor.estado; filtrarRede(); }; });
-    $('#cor-nova').onclick = () => { const form = $('#cor-nova-form'); form.open = true; form.scrollIntoView({behavior:'smooth',block:'center'}); $('#ne-nome').focus({preventScroll:true}); };
-    filtrarRede();
+      <div class="nota">Desmarcar <b>Ativo</b> revoga o acesso na hora. O que esse login enxerga se ajusta em <b>ADM → Config → Modo apresentação</b>.</div>`}`;
 
     const salvarUser = async (dados, renomeados) => {
       try { await STORE.api('upsertUsuario', { usuarioDados: dados, renomeados: renomeados || [] }); toast('Salvo ✓'); await STORE.pull(); vAdmin('corretores'); }
@@ -3675,142 +3577,6 @@
     // #na-criar (novo admin) só existe para o admin; o domo não vê essa seção.
     { const na = $('#na-criar'); if (na) na.onclick = () => salvarUser({ usuario: $('#na-user').value, nome: $('#na-nome').value, telefone: $('#na-tel').value, papel: 'admin', ativo: true, senha: $('#na-senha').value }); }
 
-    // coleta os corretores das linhas editáveis do card (existentes + a linha em branco), na ordem exibida
-    const corretoresDoCard = (card) => [...$$('.cor-row', card)].map((row) => ({
-      nome: ($('.ce-nome', row).value || '').trim(), telefone: ($('.ce-tel', row).value || '').trim(),
-    })).filter((c) => c.nome);
-    // corretores cujo nome mudou → alias no servidor (leads antigos continuam visíveis p/ eles)
-    const renomeadosDoCard = (card) => [...$$('.cor-row', card)].map((row) => ({ de: row.dataset.nome0 || '', para: ($('.ce-nome', row).value || '').trim() }))
-      .filter((x) => x.de && x.para && x.de !== x.para);
-    $$('.empresa-card').forEach((card) => {
-      const usuario = card.dataset.user;
-      // logo da empresa — o admin sobe direto daqui (sai na proposta, abaixo da barra)
-      (async () => {
-        const pv = $('.e-logo-prev', card); const fid = pv && pv.dataset.logoid;
-        if (fid) { const f = await STORE.obterFoto(fid); if (f && pv) { pv.textContent = ''; pv.style.backgroundImage = `url(data:${f.mime};base64,${f.base64})`; } }
-      })();
-      const lFile = $('.e-logo-file', card);
-      const lBtn = $('.e-logo-btn', card);
-      if (lBtn) lBtn.onclick = () => lFile.click();
-      if (lFile) lFile.onchange = async () => {
-        const file = lFile.files && lFile.files[0]; if (!file) return;
-        lBtn.disabled = true; const t = lBtn.textContent; lBtn.textContent = 'enviando…';
-        try {
-          const fid = await STORE.anexarLogoDe(usuario, file);
-          toast('Logo salva ✓');
-          const pv2 = $('.e-logo-prev', card);
-          if (pv2) { pv2.dataset.logoid = fid; pv2.classList.remove('vazia'); pv2.textContent = ''; const f2 = await STORE.obterFoto(fid); if (f2) pv2.style.backgroundImage = `url(data:${f2.mime};base64,${f2.base64})`; }
-          lBtn.disabled = false; lBtn.textContent = 'trocar logo';
-        }
-        catch (e2) { toast('Erro ao enviar a logo: ' + e2.message, true); lBtn.disabled = false; lBtn.textContent = t; }
-      };
-      const lDel = $('.e-logo-del', card);
-      if (lDel) lDel.onclick = async () => {
-        if (!confirm('Remover a logo desta empresa?')) return;
-        try {
-          await STORE.removerLogoDe(usuario); toast('Logo removida');
-          const pv2 = $('.e-logo-prev', card);
-          if (pv2) { pv2.dataset.logoid = ''; pv2.classList.add('vazia'); pv2.textContent = 'sem logo'; pv2.style.backgroundImage = ''; }
-          const lb2 = $('.e-logo-btn', card); if (lb2) lb2.textContent = 'adicionar logo';
-          lDel.remove();
-        }
-        catch (e2) { toast('Erro: ' + e2.message, true); }
-      };
-      $('.e-salvar', card).onclick = async (ev) => {
-        const novoLogin = ($('.e-login', card).value || '').toLowerCase().trim();
-        const dados = { nome: $('.e-nome', card).value, telefone: $('.e-tel', card).value, papel: 'corretor', senha: ($('.e-senha', card).value || '').trim() || undefined, senhaEquipe: ($('.e-senha-eq', card).value || '').trim() || undefined, corretores: corretoresDoCard(card) };
-        const rens = renomeadosDoCard(card);
-        // removeu corretor sem trocar a senha da equipe? ele ainda sabe a senha e continua entrando
-        if (!dados.senhaEquipe) {
-          const orig = (STORE.getUsuarios().find((x) => x.usuario === usuario) || {}).corretores || [];
-          const mapa = {}; rens.forEach((x) => { mapa[x.de] = x.para; });
-          const depois = new Set(dados.corretores.map((c) => c.nome));
-          const removidos = orig.slice(1).map((c) => (c.nome || '').trim()).filter(Boolean).filter((n) => !depois.has(mapa[n] || n));
-          if (removidos.length && !confirm('Você removeu ' + (removidos.length > 1 ? removidos.length + ' corretores' : '"' + removidos[0] + '"') + '.\n\nEssa pessoa ainda sabe a senha da equipe e continua conseguindo entrar. Para revogar o acesso, preencha "🔓 equipe" com uma senha nova neste card antes de salvar.\n\nSalvar assim mesmo (sem revogar)?')) return;
-        }
-        if (novoLogin && novoLogin !== usuario) {
-          const btn = ev.currentTarget; if (btn.disabled) return; btn.disabled = true; // evita duplo-clique durante o rename
-          if (!confirm('Mudar o login de "' + usuario + '" para "' + novoLogin + '"? Quem usa o login antigo terá que entrar com o novo.')) { btn.disabled = false; return; }
-          // rename + dados numa ÚNICA chamada (atômico); server registra alias do login antigo
-          try { await STORE.api('renomearUsuario', { de: usuario, para: novoLogin, usuarioDados: dados, renomeados: rens }); toast('Salvo ✓'); await STORE.pull(); vAdmin('corretores'); }
-          catch (e) { toast(e.message, true); btn.disabled = false; }
-        } else {
-          salvarUser({ usuario, ...dados }, rens);
-        }
-      };
-      // salvar SÓ a senha do master (não mexe no resto do card)
-      const smSave = $('.e-senha-save', card);
-      if (smSave) smSave.onclick = async () => {
-        const v = ($('.e-senha', card).value || '').trim();
-        if (v.length < 6) { toast('A senha do master precisa de ao menos 6 caracteres.', true); return; }
-        smSave.disabled = true;
-        try { await STORE.api('upsertUsuario', { usuarioDados: { usuario, senha: v } }); toast('Senha do master salva ✓'); $('.e-senha', card).value = ''; }
-        catch (e2) { toast(e2.message, true); }
-        smSave.disabled = false;
-      };
-      // salvar SÓ a senha da equipe
-      const seSave = $('.e-senha-eq-save', card);
-      if (seSave) seSave.onclick = async () => {
-        const v = ($('.e-senha-eq', card).value || '').trim();
-        if (v.length < 6) { toast('A senha da equipe precisa de ao menos 6 caracteres.', true); return; }
-        seSave.disabled = true;
-        try { await STORE.setSenhaEquipe(v, usuario); toast('Senha da equipe salva ✓'); await STORE.pull(); vAdmin('corretores'); }
-        catch (e2) { toast(e2.message, true); seSave.disabled = false; }
-      };
-      // CHIPS: cada corretor é um chip; clicar abre só o editor dele (e clicar de novo fecha)
-      const chips = $$('.cor-chip', card);
-      const linhas = $$('.cor-row', card);
-      const fecharTudo = () => { linhas.forEach((r) => r.classList.add('oculto')); chips.forEach((c) => { c.classList.remove('on'); c.setAttribute('aria-expanded', 'false'); }); };
-      chips.forEach((ch) => {
-        ch.onclick = () => {
-          if (ch.classList.contains('on')) { fecharTudo(); return; }
-          fecharTudo();
-          ch.classList.add('on'); ch.setAttribute('aria-expanded', 'true');
-          const r = linhas.find((x) => x.dataset.i === ch.dataset.i);
-          if (r) { r.classList.remove('oculto'); const n = $('.ce-nome', r); if (n) n.focus(); }
-        };
-      });
-      // ✕ remove o corretor da tela (chip + linha); persiste ao clicar em salvar
-      $$('.cor-del', card).forEach((b) => {
-        b.onclick = () => {
-          const row = b.closest('.cor-row');
-          const chip = chips.find((c) => c.dataset.i === row.dataset.i);
-          if (chip) chip.remove();
-          row.remove();
-          _sujo = true; $('.cor-save-hint', card).textContent = 'Alterações pendentes. Salve esta empresa.';
-        };
-      });
-      // 🔑 tornar master: promove este corretor à 1ª posição (o master é sempre o
-      // 1º da lista). A SENHA de master NÃO muda — muda quem é o responsável que
-      // vê os clientes de toda a equipe. Grava na hora (reordena + salva o card).
-      $$('.cor-master', card).forEach((b) => {
-        b.onclick = () => {
-          const row = b.closest('.cor-row');
-          const nome = ($('.ce-nome', row).value || '').trim();
-          if (!nome) { toast('Dê um nome ao corretor antes de torná-lo master.', true); return; }
-          const cors = corretoresDoCard(card);            // ordem atual do DOM, já com edições
-          const idx = cors.findIndex((c) => c.nome === nome);
-          if (idx < 0) return;
-          const nomeEmp = ($('.e-nome', card).value || usuario).trim();
-          if (!confirm('Tornar "' + nome + '" o master da ' + nomeEmp + '?\n\nA senha de master continua a mesma — muda só quem é o responsável (o que vê os clientes de toda a equipe). O master atual vira um corretor comum.')) return;
-          const [m] = cors.splice(idx, 1);
-          cors.unshift(m);                                 // vira o 1º = master
-          salvarUser({ usuario, nome: nomeEmp, telefone: $('.e-tel', card).value, papel: 'corretor', corretores: cors }, renomeadosDoCard(card));
-        };
-      });
-      // 🔒 travar / 🔓 destravar (imediato, sem apagar) — só alterna 'ativo', preserva o resto
-      $('.e-lock', card).onclick = () => {
-        const ativo = $('.e-lock', card).dataset.ativo === 'true';
-        if (ativo && !confirm('Travar "' + usuario + '"? A empresa não conseguirá entrar até você destravar (nada é apagado).')) return;
-        salvarUser({ usuario, ativo: !ativo });
-      };
-    });
-    $$('.e-del').forEach((b) => { b.onclick = async () => {
-      const nome = b.dataset.nome || b.dataset.user;
-      if (!confirm('EXCLUIR a empresa "' + nome + '"?\n\nO login e o acesso de TODOS os corretores dela deixam de funcionar. Os clientes já cadastrados no CRM não são apagados, mas ninguém dessa empresa conseguirá mais entrar.\n\nEssa ação não pode ser desfeita.')) return;
-      try { await STORE.api('delUsuario', { usuario: b.dataset.user }); toast('Empresa excluída ✓'); await STORE.pull(); vAdmin('corretores'); }
-      catch (e) { toast(e.message, true); }
-    }; });
     // acesso do cliente (papel 'cliente' — só leitura da tabela/apresentação)
     $$('#aba-corpo tr[data-cliuser]').forEach((tr) => {
       const s = $('.cl-salvar', tr);
@@ -3824,10 +3590,6 @@
       if (senha.length < 6) { toast('A senha precisa ter no mínimo 6 caracteres.', true); return; }
       salvarUser({ usuario: login, nome: $('#ncl-nome').value || 'Apresentação', papel: 'cliente', ativo: true, senha });
     }; }
-    $('#ne-criar').onclick = () => {
-      if (!$('#ne-user').value.trim() || !$('#ne-senha').value) { toast('Login e senha do master são obrigatórios.', true); return; }
-      salvarUser({ usuario: $('#ne-user').value, nome: $('#ne-nome').value || $('#ne-user').value, telefone: $('#ne-tel').value, papel: 'corretor', ativo: true, senha: $('#ne-senha').value, senhaEquipe: ($('#ne-senha-eq').value || '').trim() || undefined, corretores: [] });
-    };
     // login único de corretores: define/remove a senha compartilhada
     { const gs = $('#geral-save'); if (gs) gs.onclick = async () => {
       const v = ($('#geral-senha').value || '').trim();
@@ -3841,8 +3603,6 @@
       try { await STORE.setSenhaCorretorGeral(''); localStorage.setItem('dv_temGeral', 'false'); toast('Senha única removida'); await STORE.pull(); vAdmin('corretores'); }
       catch (e) { toast(e.message, true); }
     }; }
-    $('.gestao-corretores').addEventListener('input', e => { if (!e.target.matches('#cor-busca, #cor-filtro')) _sujo = true; });
-    $$('.empresa-card').forEach(card => card.addEventListener('input', () => { $('.cor-save-hint', card).textContent = 'Alterações pendentes. Salve esta empresa.'; })); // editar empresa/corretor sem salvar bloqueia o re-render do pull
   }
 
   function papelDe(p) {
@@ -4469,7 +4229,7 @@
       // login único de corretor: entrou mas ainda não clicou no nome → seletor geral
       if (_u._universal && !(_u.corretorAtivo && _u.corretorAtivo.nome)) { vEscolherCorretorUniversal(); return; }
       // master de 1º acesso: explica as 2 senhas e cria a da equipe antes de qualquer coisa
-      if (_u.ehMaster && !_u.temSenhaEquipe && !STORE.ehCoordenador?.()) { vPrimeiroAcessoMaster(); return; }
+      if (_u.ehMaster && _u.tipoCadastro!=='autonomo' && !_u.temSenhaEquipe && !STORE.ehCoordenador?.()) { vPrimeiroAcessoMaster(); return; }
       const _cors = (_u.corretores || []).filter((c) => (c.nome || '').trim());
       if (_u.ehMaster) {
         // entrou com a senha do master → ele É o 1º corretor (responsável); não passa pelo seletor
@@ -4561,7 +4321,7 @@
   STORE.iniciar(() => {
     if (bloquearSimuladorIndisponivel()) return;
     const h = location.hash;
-    if (_sujo || $('#rede-comercial form')) return; // há edição não salva na tela (ex.: vendedor/preço escolhidos, card do CRM em digitação) — não re-renderiza
+    if (_sujo || $('#cadastro-rede') || $('#rede-comercial form')) return; // há edição não salva na tela (ex.: vendedor/preço escolhidos, card do CRM em digitação) — não re-renderiza
     if ((h.startsWith('#/comercial') && window.ComercialStore?.podeAcessar()) || h.startsWith('#/admin/painel') || document.querySelector('dialog[open]')) return;
     if (_painelEquipe || (h.startsWith('#/sim/') && $('#s-cliente')) || document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return; // não destruir digitação; permite carregar uma proposta aberta antes dos dados
     render();

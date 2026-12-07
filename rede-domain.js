@@ -23,11 +23,15 @@
     if (!/^[a-z0-9._]{1,30}$/i.test(s)) throw Error('Informe o @ do perfil do Instagram.');
     return s.toLowerCase();
   }
-  const equipes = usuarios => usuarios.filter(u => u && !['admin','cliente'].includes(u.papel) && u.usuario);
+  const equipes = usuarios => usuarios.filter(u => u && !['admin','cliente'].includes(u.papel) && u.usuario && u.tipoCadastro !== 'autonomo');
   function agencias(registros=[],usuarios=[]) {
-    const cad = registros.filter(r => r.tipo==='imobiliaria');
+    const cad = registros.filter(r => r.tipo==='imobiliaria').map(r=>{
+      const conta=equipes(usuarios).find(u=>u.imobiliariaId===r.id || (u.loginsAntigos||[]).includes(r.empresaUsuario));
+      if(!conta || conta.usuario===r.empresaUsuario)return r;
+      return {...r,empresaUsuario:conta.usuario,vinculos:[...(r.vinculos||[]),{nome:r.nome,empresaUsuario:r.empresaUsuario}]};
+    });
     const ids = new Set(cad.map(r=>r.empresaUsuario));
-    return [...cad, ...equipes(usuarios).filter(u=>!ids.has(u.usuario)).map(u=>({id:idLegado('ag',u.usuario),tipo:'imobiliaria',nome:u.nome||u.usuario,empresaUsuario:u.usuario}))].sort(porNome);
+    return [...cad, ...equipes(usuarios).filter(u=>!ids.has(u.usuario)).map(u=>({id:u.imobiliariaId||idLegado('ag',u.usuario),tipo:'imobiliaria',nome:u.nome||u.usuario,empresaUsuario:u.usuario}))].sort(porNome);
   }
   function pessoas(registros=[],usuarios=[]) {
     const cad = registros.filter(r=>r.tipo==='corretor');
@@ -37,8 +41,11 @@
       if (!norm(c.nome)) continue;
       const nomes = [c.nome,...Object.entries(u.corretorAliases||{}).filter(([,n])=>norm(n)===norm(c.nome)).map(([n])=>n)];
       const vinculos = [...new Set([u.usuario,...(u.loginsAntigos||[])])].flatMap(login=>nomes.map(nome=>({nome,empresaUsuario:login,empresa:u.nome})));
-      if (vinculos.some(v=>hist.has(chave(v.empresaUsuario,v.nome)))) continue;
-      out.push({id:idLegado('cor',u.usuario,c.nome),legado:true,nome:c.nome,empresaUsuario:u.usuario,empresa:u.nome,telefone:c.telefone||'',vinculos});
+      if (c.id ? cad.some(r=>r.id===c.id) : vinculos.some(v=>hist.has(chave(v.empresaUsuario,v.nome)))) continue;
+      out.push({id:c.id||idLegado('cor',u.usuario,c.nome),tipo:'corretor',legado:true,nome:c.nome,empresaUsuario:u.usuario,empresa:u.nome,telefone:c.telefone||'',vinculos});
+    }
+    for (const u of usuarios.filter(u=>u.tipoCadastro==='autonomo' && u.corretorId)) {
+      if (!out.some(p=>p.id===u.corretorId)) out.push({id:u.corretorId,tipo:'corretor',nome:u.nome,telefone:u.telefone||'',empresaUsuario:'',acessoUsuario:u.usuario});
     }
     return out.sort(porNome);
   }
@@ -61,6 +68,7 @@
       const p=row.pessoa; porId.set(p.id,row);
       for (const v of [p,...(p.vinculos||[])]) {
         if (v.empresaUsuario) indexar(porLogin,chave(v.empresaUsuario,v.nome),row);
+        if (v.acessoUsuario) indexar(porLogin,chave(v.acessoUsuario,v.nome),row);
         if (v.empresa) indexar(porEmpresa,chave(v.empresa,v.nome),row);
       }
     }

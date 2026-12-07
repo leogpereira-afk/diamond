@@ -1,0 +1,60 @@
+// Executar contra a prévia fictícia de tests/serve-corretores-preview.mjs.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(pathToFileURL(process.argv[2]).href);
+const origem=new URL(process.argv[4]);
+if(origem.hostname!=='127.0.0.1')throw Error('Esta verificação usa exclusivamente a prévia local.');
+const browser=await chromium.launch({headless:true,executablePath:process.argv[3]});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000},serviceWorkers:'block',locale:'pt-BR'});
+ const erros=[];page.on('pageerror',e=>erros.push(e.message));
+ await page.goto(origem.href+'#/admin/corretores');
+ await page.getByText('PRÉVIA LOCAL',{exact:false}).first().waitFor();
+ const dir=page.locator('#cadastro-rede'), dialog=dir.locator('dialog'),btn=(s,n)=>s.getByRole('button',{name:n,exact:true});
+ const linha=nome=>dir.locator('.cr-linha').filter({has:page.getByRole('heading',{name:nome,exact:true})});
+ const confirmarLista=async m=>{await dir.locator('.cr-aviso').filter({hasText:m}).waitFor();assert.equal(await dialog.isVisible(),false);};
+ const acao=async(nome,acao)=>{await linha(nome).locator('summary').click();await btn(linha(nome),acao).click();};
+ await linha('Lia de teste').waitFor();
+ if(process.argv[5]){
+   await fs.mkdir(process.argv[5],{recursive:true});
+   await page.screenshot({path:process.argv[5]+'/imobiliarias-e-autonomos.png'});
+ }
+ await btn(linha('Horizonte Imóveis · demonstração'),'Ver equipe').click();
+ assert.equal(await dir.locator('.cr-linha').count(),3);
+ await dir.getByRole('searchbox').fill('maria');assert.equal(await dir.locator('.cr-linha').count(),1);
+ await btn(dir,'Ver corretores').click();await dir.locator('[data-filtro=vinculo]').selectOption('autonomo');
+ assert.equal(await linha('Lia de teste').count(),1);
+ await btn(dir,'Cadastrar corretor').click();await dialog.getByLabel('Nome completo').fill('Cadastro fictício Aurora');
+ await dialog.getByLabel('Autônomo',{exact:true}).check();
+ await dialog.getByText('Configurar acesso agora',{exact:true}).click();
+ await dialog.getByLabel('Login',{exact:true}).fill('aurora-preview');await dialog.getByLabel('Senha individual').fill('apenas-demonstracao');
+ await btn(dialog,'Criar cadastro').click();await confirmarLista('Cadastro criado.');
+ await btn(dir,'Imobiliárias e autônomos').click();await linha('Cadastro fictício Aurora').waitFor();
+ assert.equal(await linha('Cadastro fictício Aurora').getByText('Acesso ativo',{exact:true}).count(),1);
+ await btn(linha('Cadastro fictício Aurora'),'Gerenciar acesso').click();
+ await dialog.getByLabel('Permitir acesso ao Diamond').uncheck();
+ await btn(dialog,'Salvar acesso').click();await confirmarLista('Acesso atualizado.');
+ assert.equal(await linha('Cadastro fictício Aurora').getByText('Acesso bloqueado',{exact:true}).count(),1);
+ await acao('Cadastro fictício Aurora','Editar cadastro');await dialog.getByLabel('Nome completo').fill('Aurora editada');
+ await btn(dialog,'Salvar alterações').click();await confirmarLista('Cadastro atualizado.');
+ await acao('Aurora editada','Excluir cadastro');await btn(dialog,'Cancelar').click();assert.equal(await linha('Aurora editada').count(),1);
+ await acao('Aurora editada','Excluir cadastro');await btn(dialog,'Excluir cadastro').click();await confirmarLista('Cadastro excluído.');
+ assert.equal(await linha('Aurora editada').count(),0);
+ await acao('Horizonte Imóveis · demonstração','Excluir cadastro');await btn(dialog,'Excluir cadastro').click();
+ await btn(dialog,'Ver equipe').click();assert.equal(await dir.locator('.cr-linha').count(),3);
+ await btn(dir,'Imobiliárias e autônomos').click();await acao('Lia de teste','Excluir cadastro');await btn(dialog,'Excluir cadastro').click();
+ await dialog.getByText('Este cadastro possui histórico comercial.',{exact:false}).waitFor();
+ await btn(dialog,'Inativar cadastro').click();await confirmarLista('Cadastro inativado.');
+ assert.equal(await linha('Lia de teste').getByText('Inativo',{exact:true}).count(),1);
+ await page.setViewportSize({width:390,height:844});await page.reload();await linha('Lia de teste').waitFor();await btn(dir,'Ver corretores').click();
+ await dir.locator('.cr-top').evaluate(el=>el.scrollIntoView({block:'start'}));
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'A página excedeu a largura do celular.');
+ if(process.argv[5])await page.screenshot({path:process.argv[5]+'/corretores-no-celular.png'});
+ await btn(dir,'Cadastrar imobiliária').click();await dialog.getByLabel('Nome da imobiliária').fill('Empresa fictícia vazia');await btn(dialog,'Criar cadastro').click();await confirmarLista('Cadastro criado.');
+ await btn(dir,'Imobiliárias e autônomos').click();await acao('Empresa fictícia vazia','Excluir cadastro');await btn(dialog,'Excluir cadastro').click();await confirmarLista('Cadastro excluído.');
+ await page.reload();await linha('Lia de teste').waitFor();assert.equal(await linha('Aurora editada').count(),0);
+ await acao('Lia de teste','Editar cadastro');await dialog.getByLabel('Reativar cadastro').check();await btn(dialog,'Salvar alterações').click();await confirmarLista('Cadastro atualizado.');
+ assert.equal(await linha('Lia de teste').getByText('Sem acesso',{exact:true}).count(),1);
+ assert.deepEqual(erros,[]);console.log('Desktop e celular: consulta, filtros, acesso, cadastro, edição, cancelar, excluir, bloquear, inativar e recarregar conferidos.');
+}finally{await browser.close();}

@@ -33,7 +33,7 @@ const STORE = (() => {
     const sess = getUser();
     const payload = { action, ...body };
     if (sess && !payload.auth) payload.auth = { usuario: sess.usuario, senhaHash: sess.senhaHash };
-    const leitura = (action === 'gestaoComercial' && body.operacao === 'listar') || (action === 'experience' && body.operacao === 'listar') || (action === 'previsaoCusto' && body.operacao === 'carregar') || (['vendasCondicoes', 'caixaRecebimentos'].includes(action) && body.operacao === 'listar') || acoesDeLeitura.has(action) || (action === 'reservasPainel' && body.operacao === 'listar') || (action === 'vagas' && ['carregar', 'paraProposta'].includes(body.operacao));
+    const leitura = (action === 'cadastroRede' && body.operacao === 'listar') || (action === 'gestaoComercial' && body.operacao === 'listar') || (action === 'experience' && body.operacao === 'listar') || (action === 'previsaoCusto' && body.operacao === 'carregar') || (['vendasCondicoes', 'caixaRecebimentos'].includes(action) && body.operacao === 'listar') || acoesDeLeitura.has(action) || (action === 'reservasPainel' && body.operacao === 'listar') || (action === 'vagas' && ['carregar', 'paraProposta'].includes(body.operacao));
     if (!leitura) { versaoLeitura++; leiturasEmCurso.clear(); return requisicao(payload); }
     const chave = JSON.stringify(payload);
     let pendente = leiturasEmCurso.get(chave);
@@ -132,7 +132,7 @@ const STORE = (() => {
     const sess = { usuario: r.usuario, nome: r.nome, telefone: r.telefone, papel: r.papel, empresa: r.empresa || '',
       corretores: Array.isArray(r.corretores) ? r.corretores : [], corretorAtivo: null, senhaHash,
       viaUniversal: r.viaUniversal === true, coordenadorComercial: r.coordenadorComercial === true,
-      ehMaster: !!r.ehMaster, temSenhaEquipe: !!r.temSenhaEquipe, logoId: r.logoId || '' }; // a SENHA usada define o papel (master x equipe)
+      tipoCadastro:r.tipoCadastro||'', corretorId:r.corretorId||'', ehMaster: !!r.ehMaster, temSenhaEquipe: !!r.temSenhaEquipe, logoId: r.logoId || '' }; // a SENHA usada define o papel (master x equipe)
     setUser(sess, lembrar !== false);
     if (sess.coordenadorComercial) localStorage.setItem('dv_coord_scope', sess.usuario);
     // migra os hashes legados p/ salgado UMA vez, disparado pelo ADMIN (single-writer; o login é read-only no servidor).
