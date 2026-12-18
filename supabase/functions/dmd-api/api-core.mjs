@@ -497,6 +497,22 @@ export const handler = async (event) => {
       const { blobs } = await stores.unidades.list();
       const { fatia, nextAfter, total } = keyset(blobs.map((b) => b.key), body.after);
       const unidades = await stores.unidades.getMany(fatia);
+      if (usr.papel === 'cliente') {
+        // A autorização vem da configuração atual do servidor. O espelho não
+        // recebe valores internos ou dados da negociação, mesmo em campos novos.
+        const cfg = await stores.cfg.get('cfg', { type: 'json' });
+        const { precos = true } = cfg?.cliente || {};
+        const campos = ['id','unidade','status','andar','area','tipo','qtdVagas','fotoId','atualizadoEm','precoVersao'];
+        const espelho = unidades.map(u => {
+          const publica = Object.fromEntries(campos.filter(k => Object.hasOwn(u,k)).map(k => [k,u[k]]));
+          if (precos === true && u.status === 'Disponível' && !u.precoRestrito) {
+            return { ...publica, precoBase: u.precoBase, desconto: u.desconto };
+          }
+          // O marcador substitui o preço em cache mesmo sem mudança de tabela.
+          return { ...publica, precoRestrito: true };
+        });
+        return json(200, { unidades: espelho, total, nextAfter });
+      }
       return json(200, { unidades: ehGestaoOperacional(usr)?unidades:unidades.map(({compradorNome,comprador,clienteNome,cliente,compradorFonte,clienteId,clienteVinculadoNome,reserva,precoTabelaReferencia,...publica})=>publica.status==='Reservado'
         ? {...Object.fromEntries(['id','unidade','status','andar','area','tipo','fotoId','atualizadoEm','precoVersao'].filter(k=>Object.hasOwn(publica,k)).map(k=>[k,publica[k]])),precoRestrito:true}
         : publica), total, nextAfter });

@@ -594,6 +594,86 @@
 
   // ---------- HOME (espelho) ----------
   const filtros = { busca: '', andar: '', status: '' };
+  // A ficha 3D só transfere a opção comercial para uma simulação nova, na mesma sessão.
+  let maquete = null, volta3d = null, carga3d = null;
+  const podeVer3d = () => !!STORE.getUser() && (!ehCliente() || cliCfg().predio);
+  const escopo3d = () => {
+    const u = STORE.getUser() || {};
+    return JSON.stringify([u.papel,u.usuario,u.corretorAtivo?.nome,!!u.coordenadorComercial]);
+  };
+  function atualizarBotoes3d() {
+    for (const btn of $$('.espelho-3d button')) {
+      btn.disabled = !!carga3d;
+      if (btn.id === carga3d?.origem) btn.setAttribute('aria-busy','true');
+      else btn.removeAttribute('aria-busy');
+    }
+  }
+  function fechar3d() {
+    carga3d = null;
+    maquete?.destroy();
+    maquete = null;
+  }
+  async function abrir3d(retorno, startVisit = false) {
+    if (!podeVer3d() || maquete || carga3d) return;
+    const origem = startVisit || retorno?.origem === 'apresentar-3d' ? 'apresentar-3d' : 'ver-3d';
+    const carga = {origem}, scope = escopo3d();
+    carga3d = carga;
+    atualizarBotoes3d();
+    let timer;
+    try {
+      const {openViewer} = await Promise.race([
+        import('./diamond3d/main.js?v=89'),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tempo de espera')),10000);})
+      ]);
+      if (carga!==carga3d || !podeVer3d() || scope!==escopo3d() || !$('#'+origem)) return;
+      maquete = openViewer({
+        startVisit,
+        store:STORE, proposal:window.DiamondProposta, plan:PLANO, base:valorNegociadoTabela,
+        defaults:inputsPadrao, fmt, date:fmtData, esc, filters:filtros,
+        full:podeSimularCompleto(), client:ehCliente(), showPrices:()=>cliCfg().precos,
+        allowed:()=>podeVer3d() && scope===escopo3d(),
+        close:()=>{fechar3d();volta3d=null;vHome();$('#'+origem)?.focus({preventScroll:true});},
+        simulate:(id,q,snapshot)=>{
+          const u=STORE.unidadePorId(id);
+          if (!podeVer3d() || scope!==escopo3d() || ehCliente() || !STORE.disponibilidadeConfirmada() ||
+            u?.status!=='Disponível' || !u.precoBase || STORE.getReservas().some(r=>String(r.unidadeId)===id)) return;
+          volta3d={scope,id,q:window.DiamondProposta.quartos(u,q),snapshot:{...snapshot,origem},aplicar:true};
+          fechar3d();
+          location.hash='#/sim/'+encodeURIComponent(id);
+        }
+      },retorno);
+    } catch(e) {
+      if (carga===carga3d) toast('A visualização 3D não abriu. A lista continua disponível. Tente de novo.',true);
+    } finally {
+      clearTimeout(timer);
+      if (carga===carga3d) {
+        carga3d = null;
+        atualizarBotoes3d();
+        if (!maquete && document.activeElement===document.body) $('#'+origem)?.focus({preventScroll:true});
+      }
+    }
+  }
+  function opcao3d(id) {
+    if (volta3d?.aplicar && volta3d.id===id && volta3d.scope===escopo3d()) {
+      volta3d.aplicar=false;
+      return volta3d.q;
+    }
+  }
+  function linkEspelho(id) {
+    if (volta3d?.id===id && volta3d.scope===escopo3d()) {
+      return '<a class="volta" href="#/home" data-retorno-3d>← Voltar ao 3D</a>';
+    }
+    return '<a class="volta" href="#/home">← espelho</a>';
+  }
+  function atualizarQuartos3d(id,q) {
+    // Só a planta acompanha a volta à maquete. O rascunho da proposta fica no simulador.
+    if (volta3d?.id===id && volta3d.scope===escopo3d()) volta3d.snapshot.s.rooms[id]=q;
+  }
+  function atualizar3d() {
+    if (!maquete) return false;
+    if (!maquete.allowed()) { fechar3d();volta3d=null;return false; }
+    maquete.refresh();return true;
+  }
   function vHome() {
     const cfg = STORE.getCfg() || {};
     const cli = ehCliente(); const cc = cliCfg(); // acesso cliente: espelho só-leitura
@@ -607,8 +687,7 @@
 
     const vend = uns.filter((u) => u.status === 'Vendido');
     const lista = uns.filter((u) =>
-      (!filtros.busca || String(u.unidade).includes(filtros.busca))
-      && (filtros.andar === '' || String(u.andar) === filtros.andar)
+      (filtros.andar === '' || String(u.andar) === filtros.andar)
       && (!filtros.status || u.status === filtros.status)
       // vendidas ficam fora por padrão: são 1/4 da lista e não há o que fazer com elas
       && (filtros.verVendidas || filtros.status === 'Vendido' || u.status !== 'Vendido'));
@@ -618,8 +697,17 @@
     const chip = (label, arr, soma, status, cls) =>
       `<button class="chip ${cls} ${filtros.status === status ? 'on' : ''}" data-status="${status}">
         ${uiIcon(status==='Disponível'?'key':status==='Reservado'?'calendar':'building')}<span>${label}: <b>${arr.length}</b></span>${podeSimularCompleto() && soma > 0 ? ' · ' + fmt(soma) : ''}</button>`;
+    const entradas3d = podeVer3d() ? `
+      <div class="espelho-3d" role="group" aria-label="Visita 3D">
+        <button type="button" id="ver-3d" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 5l10 5.3"/></svg>Ver em 3D
+        </button>
+        <button type="button" id="apresentar-3d" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M10 8.5 16 12l-6 3.5z"/></svg>Apresentar
+        </button>
+      </div>` : '';
     app().innerHTML = `
-      ${window.DiamondVisual?.heading('home','Espelho de unidades','Disponibilidade, plantas e tabela comercial.')||''}
+      ${window.DiamondVisual?.heading('home','Espelho de unidades','Disponibilidade, plantas e tabela comercial.',entradas3d)||''}
       <div class="espelho-top">
         ${STORE.podeVerPainel()?'<a class="btn-crm" href="#/admin/reservas">🔖 Reservar apartamento</a>':''}
         ${cli ? '' : `${ehLoginDomo() ? '<a class="btn-crm" href="#/scp">💠 SCP</a> <a class="btn-crm" href="#/admin/painel">◫ Painel de gestão</a>' : ''}
@@ -662,6 +750,14 @@
         }).join('')}
         ${vend.length && !filtros.status ? `<button class="ver-vendidas" id="ver-vend">${filtros.verVendidas ? '− ocultar as ' + vend.length + ' vendidas' : '+ ver as ' + vend.length + ' vendidas'}</button>` : ''}
       </div>`;
+    const b3d = $('#ver-3d'), apresentar3d = $('#apresentar-3d');
+    if (b3d) b3d.onclick = () => abrir3d();
+    if (apresentar3d) apresentar3d.onclick = () => abrir3d(undefined,true);
+    if (carga3d) atualizarBotoes3d();
+    if (volta3d) {
+      const back=volta3d;volta3d=null;
+      if (b3d && back.scope===escopo3d()) abrir3d(back.snapshot);
+    }
     const vv = $('#ver-vend'); if (vv) vv.onclick = () => { filtros.verVendidas = !filtros.verVendidas; vHome(); };
     $$('.chip').forEach((c) => {
       if (c.id === 'chip-predio') { c.onclick = () => { location.hash = '#/predio'; }; return; }
@@ -680,13 +776,13 @@
       else if (vaz) vaz.remove();
     };
     // busca por unidade: filtra os cards no cliente (sem vHome → sem reconstruir o DOM, recarregar fotos nem chamar pullReservas a cada tecla)
-    $('#f-busca').oninput = (e) => {
-      filtros.busca = e.target.value; // guarda o estado p/ sobreviver a um vHome posterior (troca de andar/status)
-      const q = e.target.value.trim();
-      $$('.lista .lin').forEach((el) => { el.style.display = (!q || (el.dataset.un || '').includes(q)) ? '' : 'none'; });
+    const aplicarBusca = () => {
+      const q = filtros.busca.trim().toUpperCase();
+      $$('.lista .lin').forEach((el) => { el.style.display = (!q || (el.dataset.un || '').toUpperCase().includes(q)) ? '' : 'none'; });
       atualizaVazio();
     };
-    atualizaVazio(); // estado inicial (lista vazia por filtro de andar/status, inventário ainda carregando, etc.)
+    $('#f-busca').oninput = (e) => { filtros.busca = e.target.value; aplicarBusca(); };
+    aplicarBusca();
     $('#f-andar').onchange = (e) => { filtros.andar = e.target.value; vHome(); };
     $('#f-status').onchange = (e) => { filtros.status = e.target.value; vHome(); };
     { const bt = $('#baixar-tabela'); if (bt) bt.onclick = async (e) => {
@@ -701,7 +797,7 @@
     // compara por CONTEÚDO (unidade+data+de-outra-empresa), não só quantidade — troca de reserva com mesma contagem também repinta
     const sigRes = (arr) => arr.map((r) => (r.unidadeId || '') + ':' + (r.em || '') + ':' + (r.deOutraEmpresa ? 1 : 0)).sort().join('|');
     const resAntes = sigRes(Object.values(resPend));
-    STORE.pullReservas().then((rs) => { if (sigRes(rs) !== resAntes && location.hash.replace(/^#/, '').replace(/^\//, '') === 'home') vHome(); });
+    if (!cli) STORE.pullReservas().then((rs) => { if (!maquete && sigRes(rs) !== resAntes && location.hash.replace(/^#/, '').replace(/^\//, '') === 'home') vHome(); });
   }
 
   // ---------- UNIDADE (corretor: estática, sem cálculo de venda) ----------
@@ -764,7 +860,9 @@
     const parcelaDefault = parcelasOpts[Math.min(1, parcelasOpts.length - 1)]; // 2ª opção (ex.: 24x) ou a 1ª
     const d = _uniDraft[id] || (_uniDraft[id] = { cliente: '', clienteTel: '', planoOn: false, parcelas: parcelaDefault, entradaPct: entDefault, finalPct: finDefault, entradaCustom: false, diluirBaloes: false });
     let user = window.ComercialStore?.podeAcessar() && d.autor || usuarioPadrao;
-    d.quartos = window.DiamondProposta.quartos(u,d.quartos);
+    const escolha3d=opcao3d(id);
+    if (escolha3d!=null && d.quartos!==escolha3d) { d.propostaId=null; d.criadoEm=null; }
+    d.quartos = window.DiamondProposta.quartos(u,escolha3d??d.quartos);
     const vt = window.DiamondProposta.valorComQuartos(baseQuartos,u,d.quartos);
     if (!parcelasOpts.includes(d.parcelas)) d.parcelas = parcelaDefault; // sanitiza se a opção mudou
     // entradaCustom: o corretor digitou um valor em R$ que não é nenhum dos botões.
@@ -897,7 +995,7 @@
 
     app().innerHTML = `
       <div class="sim">
-        <a class="volta" href="#/home">← espelho</a>
+        ${linkEspelho(id)}
         <div class="painel uni-painel">
           ${quartosHTML(u,d.quartos)}
           ${plantaHTML(u,cfg,d.quartos)}
@@ -958,7 +1056,7 @@
     };
     ativarFotos();
     // planta clicável → abre o visor com zoom (o mesmo da galeria do prédio)
-    ligarQuartos(q=>{if(d.emitindo||d.quartos===q)return;d.quartos=q;d.propostaId=null;d.criadoEm=null;vUnidade(id);});
+    ligarQuartos(q=>{if(d.emitindo||d.quartos===q)return;d.quartos=q;atualizarQuartos3d(id,q);d.propostaId=null;d.criadoEm=null;vUnidade(id);});
     const fotoUn = fotoDe(u, cfg,d.quartos);
     if (fotoUn) { const sf = $('.sim-foto'); if (sf) { sf.style.cursor = 'zoom-in'; sf.onclick = () => abrirVisor([fotoUn], 0); } }
     // trocar de cliente = proposta NOVA (não sobrescreve a anterior no Histórico)
@@ -1208,6 +1306,7 @@
       let tabelaInicial;
       try{if(u.precoTabelaReferencia===undefined)tabelaInicial=window.DiamondProposta.tabelas(u,cfg,[])[0];}catch(e){/* a conferência será repetida no servidor antes de habilitar o valor */}
       sim = { unidadeId, propostaId, rotaPropostaId: propostaId, inp: inputsPadrao(u, cfg), tabela: tabelaInicial, tabelas: [], historicoEstado: 'inicial' };
+      if (!propostaId) sim.inp.quartos=opcao3d(unidadeId);
       if (propostaId) {
         const p = STORE.getPropostas().find((x) => x.id === propostaId);
         if (p) {
@@ -1298,7 +1397,7 @@
 
     app().innerHTML = `
       <div class="sim">
-        <a class="volta" href="#/home">← espelho</a>
+        ${linkEspelho(unidadeId)}
         <div class="sim-grid">
           <div class="painel">
             ${quartosHTML(u,inp.quartos)}
@@ -1360,7 +1459,7 @@
         </div>
       </div>`;
     ativarFotos();
-    ligarQuartos(q=>{inp.quartos=q;_sujo=true;vSim(unidadeId,propostaId);});
+    ligarQuartos(q=>{inp.quartos=q;atualizarQuartos3d(unidadeId,q);_sujo=true;vSim(unidadeId,propostaId);});
     { const fz = fotoDe(u, cfg,inp.quartos); const sf = $('.sim-foto'); if (fz && sf) { sf.style.cursor = 'zoom-in'; sf.onclick = () => abrirVisor([fz], 0); } }
 
     const fbtn = $('#s-fotobtn');
@@ -4303,8 +4402,20 @@
     return true;
   }
 
-  window.addEventListener('hashchange', () => { sim=null; render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', (event) => {
+    if (maquete || carga3d) fechar3d();
+    if (volta3d && location.hash && location.hash!=='#/home') {
+      if (location.hash!=='#/sim/'+encodeURIComponent(volta3d.id) || volta3d.scope!==escopo3d()) volta3d=null;
+      else if (volta3d.aplicar && event?.oldURL && (new URL(event.oldURL).hash || '#/home')==='#/home') {
+        // Somente a entrada recém-aberta pela maquete pode voltar uma posição na pilha.
+        try { history.replaceState({...history.state, retorno3d:volta3d.snapshot.key}, ''); }
+        catch (_) { /* A navegação pelo link do Espelho continua disponível. */ }
+      }
+    }
+    sim=null; render(); window.scrollTo(0, 0);
+  });
   window.addEventListener('diamond:acesso-comercial', () => {
+    fechar3d();volta3d=null;
     document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     sim = null;
     _uniDraft = {};
@@ -4319,13 +4430,29 @@
     if (!a || a.target === '_blank' || a.matches('.admin .aba, .admin .volta') || a.getAttribute('href') === location.hash) return;
     if (!confirm('Há alterações não salvas. Sair sem salvar?')) e.preventDefault();
   });
+  // Após a confirmação de saída, reaproveitar a ficha existente. Criar outra rota
+  // #/home aqui duplicaria as camadas e reabriria a simulação ao voltar da lista.
+  document.addEventListener('click', (e) => {
+    if (!volta3d || e.defaultPrevented || e.button!==0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!e.target.closest?.('a[data-retorno-3d]') || volta3d.scope!==escopo3d() ||
+      location.hash!=='#/sim/'+encodeURIComponent(volta3d.id) || history.length<2 ||
+      !volta3d.snapshot.key || history.state?.retorno3d!==volta3d.snapshot.key) return;
+    if (!volta3d.voltando) {
+      try { history.back(); } catch (_) { return; }
+      volta3d.voltando=true;
+    }
+    e.preventDefault();
+  });
   window.addEventListener('beforeunload', (e) => { if (_sujo) { e.preventDefault(); e.returnValue = ''; } }); // fechar/recarregar com edição pendente
   STORE.on('sync', atualizaSync);
+  STORE.on('sync', atualizar3d);
+  STORE.on('dados', atualizar3d);
   STORE.on('sync',()=>{if(bloquearSimuladorIndisponivel())return;if(location.hash.startsWith('#/sim/'))sim?.atualizarSalvamento?.();});
   // leads mudaram (pull/sync trouxe novidade) → repinta só a lista do CRM, sem re-render da rota
   STORE.on('dados', (d) => { if (d && d.tipo === 'leads' && !_sujo && _crm.lista && $(_crm.lista)) crmPinta(); });
   STORE.iniciar(() => {
     if (bloquearSimuladorIndisponivel()) return;
+    if (atualizar3d()) return;
     const h = location.hash;
     if (_sujo || $('#cadastro-rede') || $('#rede-comercial form')) return; // há edição não salva na tela (ex.: vendedor/preço escolhidos, card do CRM em digitação) — não re-renderiza
     if ((h.startsWith('#/comercial') && window.ComercialStore?.podeAcessar()) || h.startsWith('#/admin/painel') || document.querySelector('dialog[open]')) return;

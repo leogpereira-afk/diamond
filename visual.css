@@ -310,3 +310,28 @@
  .diamond-ui .dv-workspace,.diamond-ui .registro{padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important}
  .diamond-ui .tabela-wrap{overflow:visible;border:0;box-shadow:none}
 }
+
+.espelho-3d{display:flex;align-self:center;gap:10px;margin-left:auto;flex:none}
+.espelho-3d button{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;
+  padding:8px 18px;border:1px solid #242922;border-radius:13px;color:#efff52;background:#161b18;
+  font-family:inherit;font-weight:700;font-size:15px;line-height:1.2;cursor:pointer;
+  box-shadow:0 3px 8px #1d231812;transition:background .18s,box-shadow .18s
+}
+.espelho-3d svg{width:23px;height:23px;flex:none}
+#apresentar-3d{color:#1a2416;background:#efff52;border-color:#c6d73b}
+@media(hover:hover){
+  #ver-3d:hover:not(:disabled){background:#333d2c}
+  #apresentar-3d:hover:not(:disabled){background:#e2f43e}
+  .espelho-3d button:hover:not(:disabled){box-shadow:0 4px 12px #1d231820}
+}
+.espelho-3d button:focus-visible{outline:3px solid #617613;outline-offset:3px}
+.diamond-ui .espelho-3d button:disabled{opacity:.68;cursor:progress}
+@media(max-width:700px){
+  .espelho-3d{width:100%;gap:8px}
+  .espelho-3d button{flex:1;padding:8px;gap:7px;font-size:14px}
+  .espelho-3d svg{width:21px;height:21px}
+}
+@media(max-width:350px){
+  .espelho-3d button{font-size:13px;gap:5px;padding:8px 4px}
+}

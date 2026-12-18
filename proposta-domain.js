@@ -194,6 +194,12 @@
 
   function fotoPlanta(u, cfg = {}, value) {
     if (!u) return '';
+    // O rooftop não tem o mesmo desenho dos apartamentos de final 01 e 02.
+    const numero = String(u.unidade).trim();
+    if (numero === '1401' || numero === '1402') {
+      return quartos(u,value) === 2 ? cfg?.fotosTipo2Quartos?.[numero] || ''
+        : cfg?.fotosTipo?.[numero] || u.fotoId || '';
+    }
     const tipo = quartos(u, value) === 0 ? 'LOJA' : String(u.unidade).slice(-2);
     // Uma planta de um quarto não representa a opção de dois quartos.
     if (quartos(u, value) === 2) {

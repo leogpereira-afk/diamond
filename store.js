@@ -777,6 +777,10 @@ const STORE = (() => {
       if (excluidas.has(r.id)) continue;
       const local = porId.get(r.id), nova = r.atualizadoEm || '', anterior = local?.atualizadoEm || '';
       if (chave === K.un && r.precoRestrito) { porId.set(r.id,r); continue; }
+      // Liberar os preços na configuração do cliente não muda o relógio da unidade.
+      if (chave === K.un && local?.precoRestrito && getUser()?.papel==='cliente' && r.precoBase!=null) {
+        porId.set(r.id,r); continue;
+      }
       if (chave === K.un && r.precoVersao && r.precoVersao !== local?.precoVersao) {
         // A revisão financeira do servidor prevalece sobre o relógio do aparelho.
         // Edições pendentes dos demais campos continuam na fila para conferência.

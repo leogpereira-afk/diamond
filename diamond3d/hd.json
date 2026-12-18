@@ -1,0 +1,609 @@
+{
+  "format": "WebP",
+  "fit": "inside",
+  "encoder": "sharp 0.35.5 / libwebp 1.6.0",
+  "items": [
+    {
+      "id": "fachada",
+      "number": "01",
+      "source": {
+        "path": "01. Fachada Frontal_R03.jpg",
+        "width": 2800,
+        "height": 3500,
+        "bytes": 7065721,
+        "sha256": "44009a10ccc5d3700b115f74516897a2e1e6f813b423aa595ba2a3edb5a00e85"
+      },
+      "hd": {
+        "path": "media/hd/fachada.webp",
+        "width": 2240,
+        "height": 2800,
+        "bytes": 1051464,
+        "sha256": "b45ff921b0af376149dde0de44eaf1b1dd53170cae44041d00174afa4e21cf9b",
+        "quality": 86
+      },
+      "thumb": {
+        "path": "media/hd/thumb/fachada.webp",
+        "width": 154,
+        "height": 192,
+        "bytes": 6904,
+        "sha256": "d5021c85deb7f79e58ab9a9978bf4736ca4796c07b6f013fcc4f7fd0dcc493d7",
+        "quality": 84
+      }
+    },
+    {
+      "id": "acesso-garagem",
+      "number": "02",
+      "source": {
+        "path": "02. Fachada Fundos_R03.jpg",
+        "width": 2800,
+        "height": 3500,
+        "bytes": 6948971,
+        "sha256": "17eaaf14a909495a84539911f7f9815d786638b65ba67e9e002d1c743629aa4e"
+      },
+      "hd": {
+        "path": "media/hd/acesso-garagem.webp",
+        "width": 2240,
+        "height": 2800,
+        "bytes": 1143242,
+        "sha256": "026466229e4f781b2c875d273a54161399bc2ddfd3099bfc959c501e36ca6434",
+        "quality": 88
+      },
+      "thumb": {
+        "path": "media/hd/thumb/acesso-garagem.webp",
+        "width": 154,
+        "height": 192,
+        "bytes": 6212,
+        "sha256": "523520c6a9694e5a8a560124600aa5a922e6ccf5bd48f57e30d3803729e24ce7",
+        "quality": 84
+      }
+    },
+    {
+      "id": "aerea",
+      "number": "03",
+      "source": {
+        "path": "03. Inserção Aérea_R03.jpg",
+        "width": 8000,
+        "height": 6000,
+        "bytes": 24560698,
+        "sha256": "a151ccb79f1b30fa5b3077fa8e6d3cd145f767168f8801e23c3dd6281ac5ee6c"
+      },
+      "hd": {
+        "path": "media/hd/aerea.webp",
+        "width": 4000,
+        "height": 3000,
+        "bytes": 2556264,
+        "sha256": "ab5c6c5beade2ecde05fb18dbd9dc8b428baa8059748d278c1681152b2a81a45",
+        "quality": 90
+      },
+      "thumb": {
+        "path": "media/hd/thumb/aerea.webp",
+        "width": 192,
+        "height": 144,
+        "bytes": 11716,
+        "sha256": "48dcaf06889effdda5c75202765acb9e434e2f4c5e1afa4744313aa1b6891865",
+        "quality": 84
+      },
+      "preview": {
+        "path": "media/hd/aerea-previa.webp",
+        "width": 1440,
+        "height": 1080,
+        "bytes": 396150,
+        "sha256": "d00b884ea4d3b6245896fc377737d398bd9f979977de5f4beab04ef852dc29b2",
+        "quality": 84
+      }
+    },
+    {
+      "id": "entrada",
+      "number": "04",
+      "source": {
+        "path": "04. Embasamento_R03.jpg",
+        "width": 3500,
+        "height": 1591,
+        "bytes": 5085539,
+        "sha256": "89f9cffe252b03944bde1fa17a9bae6c00b6ceecd3b7a5017c926e451cf476a2"
+      },
+      "hd": {
+        "path": "media/hd/entrada.webp",
+        "width": 2800,
+        "height": 1273,
+        "bytes": 1070710,
+        "sha256": "c36762fe35548891a3dd58b018846ccba585ba945455af9420a9d77b9276b8ad",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/entrada.webp",
+        "width": 192,
+        "height": 87,
+        "bytes": 5282,
+        "sha256": "5dabc363e70d425c5835173d5f60d118dc107776881708394cb0ac5236fc062e",
+        "quality": 84
+      }
+    },
+    {
+      "id": "hall",
+      "number": "05",
+      "source": {
+        "path": "05. Hall de Entrada .jpg.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 5567977,
+        "sha256": "e6a4af023798320148472156265f0f471f84063b5ad7cae335a8ac53fa591c09"
+      },
+      "hd": {
+        "path": "media/hd/hall.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 1121006,
+        "sha256": "22f6ded3f75f4a4d0c60d8b57f5c58cb1d98345f771096794145807bf1e936ff",
+        "quality": 90
+      },
+      "thumb": {
+        "path": "media/hd/thumb/hall.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 4700,
+        "sha256": "f45e4c6a424b9ee40535a872b2fa3e95b80aebe70aab8a2c69ecf0513342b383",
+        "quality": 84
+      }
+    },
+    {
+      "id": "garagem",
+      "number": "06",
+      "source": {
+        "path": "06. GARAGEM_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 6306474,
+        "sha256": "289da524ced1b64bcb13f216d0e3058460eddab259bae8812e03fdce07d17862"
+      },
+      "hd": {
+        "path": "media/hd/garagem.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 1104316,
+        "sha256": "9472687acce151f45eb35651d7fb3e942eb34a6adefb2d8005075766d0f7b8ce",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/garagem.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 4308,
+        "sha256": "1a8eb167968c377bac144c8e2cbee6acaf8891fedab012586097fbc947713a1c",
+        "quality": 84
+      }
+    },
+    {
+      "id": "lavanderia",
+      "number": "07",
+      "source": {
+        "path": "07. Lavanderia.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 4567945,
+        "sha256": "145b40f67bd78d3fa219d4846d16dc654ae3dd9afd83f298a4446adb5bd4eba9"
+      },
+      "hd": {
+        "path": "media/hd/lavanderia.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 1026552,
+        "sha256": "91d609f4524653ebbdfca5c51e4be06226b377550885ccd403a9da0f6fb6762b",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/lavanderia.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 3818,
+        "sha256": "24aa143b052d715a074b97a72ebce40497574f201fc0ca2579e65aa45cc7812e",
+        "quality": 84
+      }
+    },
+    {
+      "id": "reuniao",
+      "number": "08",
+      "source": {
+        "path": "08. Sala de Reunião_R03.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 6543613,
+        "sha256": "ddd90a11b730d7e76a57d74a0c35237534a281e2c3528ba00046028ba47ba5e6"
+      },
+      "hd": {
+        "path": "media/hd/reuniao.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 1198688,
+        "sha256": "15077e4222bf57238bd0665ededc42862bfc3224922314b40b16eaaca481abb3",
+        "quality": 88
+      },
+      "thumb": {
+        "path": "media/hd/thumb/reuniao.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 5458,
+        "sha256": "80a454d7c899112d503854cc3fdd3985048ca097fa55b21d7232d934d0b37713",
+        "quality": 84
+      }
+    },
+    {
+      "id": "gourmet",
+      "number": "09",
+      "source": {
+        "path": "09.Gourmet_R03.jpg",
+        "width": 3500,
+        "height": 2501,
+        "bytes": 4475365,
+        "sha256": "a9e7c03542920db5b69baba828bb8fcf641146ee99468a54ad602b5ceb6c5443"
+      },
+      "hd": {
+        "path": "media/hd/gourmet.webp",
+        "width": 2800,
+        "height": 2001,
+        "bytes": 815662,
+        "sha256": "f271cf5dc587dccc0ac0eaefc81906aba7a222438b97275346158a7068e8e38d",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/gourmet.webp",
+        "width": 192,
+        "height": 137,
+        "bytes": 5990,
+        "sha256": "3986727e5a423053e600203d7199f0c6731b56295e831e48151f9afc6e99566b",
+        "quality": 84
+      }
+    },
+    {
+      "id": "grill",
+      "number": "11",
+      "source": {
+        "path": "11. Lazer_R03.jpg",
+        "width": 3500,
+        "height": 2501,
+        "bytes": 4377272,
+        "sha256": "c79266739a3c0effe9ae827e615b47c5ddc32854814d1f6629c48078cfd83fbc"
+      },
+      "hd": {
+        "path": "media/hd/grill.webp",
+        "width": 2800,
+        "height": 2001,
+        "bytes": 844152,
+        "sha256": "24b6c2002df62bff6dc690421dc754901ecad534432625c2096082cb8e8c96a8",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/grill.webp",
+        "width": 192,
+        "height": 137,
+        "bytes": 5914,
+        "sha256": "217d235628d38e90213c76f5514fa4128b38a0bfd5d51a7dfc43ab4d376ee62e",
+        "quality": 84
+      }
+    },
+    {
+      "id": "bar",
+      "number": "12",
+      "source": {
+        "path": "12.Bar_R03.jpg",
+        "width": 3500,
+        "height": 921,
+        "bytes": 1804622,
+        "sha256": "fe6f02992a9b3440b0c7cbad52677c35f902a1d51e376c6d2c75df471f2b44d7"
+      },
+      "hd": {
+        "path": "media/hd/bar.webp",
+        "width": 2800,
+        "height": 737,
+        "bytes": 346494,
+        "sha256": "d6f3c9907dd0fb918e4e1cb39d71139393589b1525c105092d3c102524c1c9dc",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/bar.webp",
+        "width": 192,
+        "height": 51,
+        "bytes": 3180,
+        "sha256": "7f5c9d2578f0cd4c062a3c5dcb2d1ec5167895cf69d68419bfe46344e813fe26",
+        "quality": 84
+      }
+    },
+    {
+      "id": "piscina",
+      "number": "13",
+      "source": {
+        "path": "13. Piscina_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 4612002,
+        "sha256": "824c5dcfc24ac7b1c928db52af1f433b3365041c255de3ac476a1f6fa740c5a2"
+      },
+      "hd": {
+        "path": "media/hd/piscina.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 913456,
+        "sha256": "e76c183bce0ac30605356d1a9e8e55d96785ecf571054573c2951c588fc26804",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/piscina.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 5292,
+        "sha256": "4173ab10e5a1c1b8c2b58dc31b7b4696a4eec4c08eedb028fadcabec96c3aab4",
+        "quality": 84
+      }
+    },
+    {
+      "id": "sauna",
+      "number": "14",
+      "source": {
+        "path": "14. Sauna_R02 (sem pessoas).jpg",
+        "width": 3500,
+        "height": 4375,
+        "bytes": 11472740,
+        "sha256": "59e435615840d0ac2f7124df27b09085030823aebb6e3cd2bd9f2e60c25be041"
+      },
+      "hd": {
+        "path": "media/hd/sauna.webp",
+        "width": 2240,
+        "height": 2800,
+        "bytes": 1077046,
+        "sha256": "1204c4290ea4ef4be6860cd8846c6dcf43ef76473abb15dcfbfbc5aaf4aa9b88",
+        "quality": 88
+      },
+      "thumb": {
+        "path": "media/hd/thumb/sauna.webp",
+        "width": 154,
+        "height": 192,
+        "bytes": 3380,
+        "sha256": "3f04e8e3055ba2adc522965e99710c1f45d8cd3772a7b928d6469ae7790f8d78",
+        "quality": 84
+      }
+    },
+    {
+      "id": "coworking",
+      "number": "15",
+      "source": {
+        "path": "15. Coworking.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 6699761,
+        "sha256": "97bec5e911dd9d4e5081cd35112fbb32b87a0a110ac2337f1134bb60a4742b82"
+      },
+      "hd": {
+        "path": "media/hd/coworking.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 1072590,
+        "sha256": "f8b11b8971a7daa7e03e227b2d9c7104fc8b7302c2a016a14fccbccaa48cb278",
+        "quality": 86
+      },
+      "thumb": {
+        "path": "media/hd/thumb/coworking.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 5850,
+        "sha256": "b62c10299b244db3075887c008c1c60df5733d211b4f808c36ffd4965aac8374",
+        "quality": 84
+      }
+    },
+    {
+      "id": "academia",
+      "number": "16",
+      "source": {
+        "path": "16.Fitness_R03.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 3858496,
+        "sha256": "14a01645d04e94c7f1b957377330e85ea2b9eb8730f492e23b43bb48d8440edd"
+      },
+      "hd": {
+        "path": "media/hd/academia.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 807182,
+        "sha256": "f070272d52bb0d3ff2a4b91410955c85bab703320abce92b97aa0fb6ea489773",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/academia.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 5314,
+        "sha256": "4975a48e0a45d70b12915dd14c752dcad4b58b8918d39cbe6087147ebd775574",
+        "quality": 84
+      }
+    },
+    {
+      "id": "sala-frente",
+      "number": "17",
+      "source": {
+        "path": "17.APTO FRENTE_LIVING_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 3332822,
+        "sha256": "c12afe6dcf736a7caea53a1a92a963bf20efa7cb528864b02f2c3d0b586ee330"
+      },
+      "hd": {
+        "path": "media/hd/sala-frente.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 495630,
+        "sha256": "30d4b9b22be18a321e226b18b7ecf9a28a0859156e310f24647792caeaad34e9",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/sala-frente.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 4472,
+        "sha256": "3c32627d66d2cde821d3498e04eab14a013680a65098356bab6aec04608525ed",
+        "quality": 84
+      }
+    },
+    {
+      "id": "sala-tv",
+      "number": "18",
+      "source": {
+        "path": "18_APTOFRENTE02_LIVING_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 3165325,
+        "sha256": "4bb824782ae041cc9c7083bbccce291cc5395c66abf737a11210ce096d73301a"
+      },
+      "hd": {
+        "path": "media/hd/sala-tv.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 599786,
+        "sha256": "54ea19d8389dd2203d230775338decbd311fc43435d0d2d6236559f116726a0f",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/sala-tv.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 4900,
+        "sha256": "c4e3a2d76a4d84f40c9f47383e68e580a0716f6474fe918c23f271f09ad0ff83",
+        "quality": 84
+      }
+    },
+    {
+      "id": "sala-central",
+      "number": "19",
+      "source": {
+        "path": "19_APTOMEIO_LIVING_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 3359849,
+        "sha256": "b666e0f46422af150d0f33eca679fdba3cb44e7ecbc780b315a944f810689548"
+      },
+      "hd": {
+        "path": "media/hd/sala-central.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 594446,
+        "sha256": "f1ce4d30be935502f8ddb6770a9b8ca2c8fbd349e29f5d4ae08d32d336a470a5",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/sala-central.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 3824,
+        "sha256": "702416ee7961d8fe0897c7d98508627f5f9eba31f543d2e9ff59bfd89dd722f1",
+        "quality": 84
+      }
+    },
+    {
+      "id": "sala-bancada",
+      "number": "20",
+      "source": {
+        "path": "20_APTOMEIO_LIVING_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 3935828,
+        "sha256": "32dd8d572ac47d820fd202d56ce4437ee72d3bcfb0fa35c21a9aa9527b8169fd"
+      },
+      "hd": {
+        "path": "media/hd/sala-bancada.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 705960,
+        "sha256": "5ba2b2fdc595230fd9d82cfed5f88a1efdae84b49efd608d34cd4173ea2ef0ef",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/sala-bancada.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 4392,
+        "sha256": "ee5dfa36f9820d7a270142d41ef557d32ee32bda1b165f6eb2dd3e7276d4a620",
+        "quality": 84
+      }
+    },
+    {
+      "id": "quarto",
+      "number": "21",
+      "source": {
+        "path": "21_APTOMEIO_QUARTO_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 5090445,
+        "sha256": "4db2d6a8304b1cd85379fd68610aedea23c16d8e1b270d6ed0ff682eab7e5b6d"
+      },
+      "hd": {
+        "path": "media/hd/quarto.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 1128730,
+        "sha256": "e8c9efdaf3c33347330c500dcd35990c38fd9654f4c93887c7a902107bb18d8f",
+        "quality": 90
+      },
+      "thumb": {
+        "path": "media/hd/thumb/quarto.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 4398,
+        "sha256": "ba6fba993d42e0f64bc4c70e5889e2f1b221c898f012f6a6dcbe8d59f991a273",
+        "quality": 84
+      }
+    },
+    {
+      "id": "quarto-frente",
+      "number": "22",
+      "source": {
+        "path": "22. APTOFRENTE_QUARTOSACADA_R02.jpg",
+        "width": 3500,
+        "height": 1969,
+        "bytes": 4909135,
+        "sha256": "cea1f5507a88e06a66242dd2f6dcd47111f1a56f6b9fd8edee36b35d39178ad4"
+      },
+      "hd": {
+        "path": "media/hd/quarto-frente.webp",
+        "width": 2800,
+        "height": 1575,
+        "bytes": 875814,
+        "sha256": "7ef2d55f026fdf6836bd876baa6131f080eb04ea1b84f6424fe66c8e0bd3ffee",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/quarto-frente.webp",
+        "width": 192,
+        "height": 108,
+        "bytes": 3872,
+        "sha256": "5af7ca6229285355a9bc18332e3a07087dcac7f4634b423bf4c7d4c365ff6755",
+        "quality": 84
+      }
+    },
+    {
+      "id": "cozinha-frente",
+      "number": "23",
+      "source": {
+        "path": "23_APTOFRENTE_COZINHA_R02.jpg",
+        "width": 3500,
+        "height": 2692,
+        "bytes": 4874418,
+        "sha256": "f5963ec5614d8a7e70ca7674a35fe1b8e1506dcfbd8b86a8fd8602f36bbc941d"
+      },
+      "hd": {
+        "path": "media/hd/cozinha-frente.webp",
+        "width": 2800,
+        "height": 2154,
+        "bytes": 796820,
+        "sha256": "a0b351e1b7dd063948315bbfb9676af5677a42ca374e6e697f70d50bb265dcb6",
+        "quality": 92
+      },
+      "thumb": {
+        "path": "media/hd/thumb/cozinha-frente.webp",
+        "width": 192,
+        "height": 148,
+        "bytes": 5772,
+        "sha256": "d17d754115167b1a731299d844c83ca271edf165da5d9146cef68d3c8cd60f5e",
+        "quality": 84
+      }
+    }
+  ]
+}
