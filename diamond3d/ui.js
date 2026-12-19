@@ -53,6 +53,7 @@ export function shell(){
       <div class="d-compass" hidden><span>N</span><i></i></div>
       <div class="d-camera">${tool('plus','Aproximar','plus')}${tool('minus','Afastar','minus')}${tool('reset','Recentrar','center')}${tool('spin','Girar','rotate')}</div>
       <div class="d-hint"></div>
+      <div class="d-hover-label" hidden></div>
       <div class="d-legend"></div>
     </section>
     <aside aria-label="Informações da maquete">

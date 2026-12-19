@@ -1,16 +1,16 @@
 import {stock,match,stamp,eligible,solar,daylight,today,time} from './domain.js';
-import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js?v=98';
-import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection,groundPanel} from './panels.js?v=98';
-import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=98';
+import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js?v=100';
+import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection,groundPanel} from './panels.js?v=100';
+import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=100';
 import {facade,plans} from './catalog.js';
 import {portfolio} from './portfolio.js';
-import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=98';
-import {renderWalk} from './tour.js?v=98';
+import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=100';
+import {renderWalk} from './tour.js?v=100';
 
 const style = document.createElement('link');
-style.rel='stylesheet';style.href=new URL('viewer.css?v=98',import.meta.url);document.head.append(style);
+style.rel='stylesheet';style.href=new URL('viewer.css?v=100',import.meta.url);document.head.append(style);
 const visitStyle=document.createElement('link');
-visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=98',import.meta.url);document.head.append(visitStyle);
+visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=100',import.meta.url);document.head.append(visitStyle);
 const initialZoom=()=>({z:1,x:0,y:0});
 const compact=()=>matchMedia('(max-width: 860px)').matches;
 const overlays=new Set(['plan','leisure','photo','tour','view','compare','album','interior','render-plan','orbit-plan','guide','layouts','sheet','walk']);
@@ -44,6 +44,36 @@ export function openViewer(api,restore){
   let returningToPicker=false, pickerUnit=null, locateOnReturn=null;
   let units=[],issues=[],online=false,previous='',groups=gallery(api.store.getCfg()||{});
   const changes=new Set(), current=()=>units.find(u=>u.id===s.selected), panel=$('.d-content'),layer=$('.d-overlay');
+  const previewLabel=$('.d-hover-label');
+  let previewButton=null;
+  function showPreview(id,anchor){
+    previewButton?.classList.remove('d-preview-unit');
+    previewButton=null;
+    const unit=units.find(u=>u.id===id);
+    previewLabel.hidden=!unit;
+    if(!unit)return;
+    previewLabel.textContent='Apto '+unit.number+' · '+unit.floor+'º andar · '+status(unit);
+    const stage=previewLabel.parentElement;
+    if(anchor&&anchor.x>=0&&anchor.x<=stage.clientWidth&&anchor.y>=0&&anchor.y<=stage.clientHeight){
+      const left=Math.min(stage.clientWidth-previewLabel.offsetWidth-8,anchor.x+16);
+      previewLabel.style.left=Math.max(8,left)+'px';
+      previewLabel.style.top=Math.max(8,anchor.y-previewLabel.offsetHeight-12)+'px';
+    }else{
+      previewLabel.style.removeProperty('left');
+      previewLabel.style.removeProperty('top');
+    }
+    previewButton=panel.querySelector('[data-act="pick"][data-id="'+CSS.escape(id)+'"]');
+    previewButton?.classList.add('d-preview-unit');
+  }
+  function previewFromPanel(event){
+    if(s.mode!=='grid'||event.pointerType==='touch')return;
+    const button=event.target.closest('[data-act="pick"]');
+    if(!button)return;
+    if(button.contains(event.relatedTarget))return;
+    const entering=event.type==='pointerover'||event.type==='focusin';
+    scene?.previewUnit(entering?button.dataset.id:null);
+  }
+  for(const event of ['pointerover','pointerout','focusin','focusout'])panel.addEventListener(event,previewFromPanel,{signal});
   const focusAction=(key)=>action(key)?.focus({preventScroll:true});
   const notice=msg=>{
     $('.d-toast').textContent=msg;clearTimeout(toastTimer);
@@ -156,6 +186,7 @@ export function openViewer(api,restore){
     const filtered=s.sectionFloor||f.busca||f.status||f.andar;
     const geometry=units.map(({id,number,floor,status,pending,match})=>({id,number,floor,status,pending,match:!filtered||match}));
     scene.set({units:geometry,selected:s.selected,night:s.night,sectionFloor:s.sectionFloor,
+      previewEnabled:!s.sectionFloor&&(s.mode==='grid'||s.mode==='unit'),
       surroundings:s.city,available:f.status==='Disponível',sun:sun(),spin:s.spin});
     scene.pause(document.hidden||overlays.has(s.mode));
   }
@@ -287,13 +318,14 @@ export function openViewer(api,restore){
       message.hidden=false;
       message.textContent=reason==='model'?'Não foi possível carregar o apartamento. Volte à planta e tente novamente.':'O 3D está indisponível neste navegador. Use Voltar à planta para continuar.';
     };
-    import('./unit-orbit.js?v=98').then(({openUnitOrbit})=>{
+    import('./unit-orbit.js?v=100').then(({openUnitOrbit})=>{
       if(signal.aborted)return;
       return openUnitOrbit(host,plan,s.orbitCamera,signal,unavailable);
     }).catch(unavailable);
   }
   function paint(){
     if(!alive)return;
+    scene?.previewUnit(null);
     const active=document.activeElement,data=active?.dataset;
     if(!s.play){clearInterval(clock);clock=null;}
     const isOverlay=overlays.has(s.mode);
@@ -613,9 +645,9 @@ export function openViewer(api,restore){
       if(compact()&&!s.size){s.size=1;drawPanel();}
     }
     sceneTimer=setTimeout(fail,12000);
-    import(token===1?'./scene.js?v=98':'./scene.js?v=98&retry='+token).then(({createScene})=>{
+    import(token===1?'./scene.js?v=100':'./scene.js?v=100&retry='+token).then(({createScene})=>{
       if(!alive||token!==attempt)return;
-      scene=createScene(target,{onPick:select,onError:fail,onSpinChange:v=>{s.spin=v;controls();},
+      scene=createScene(target,{onPick:select,onPreview:showPreview,onError:fail,onSpinChange:v=>{s.spin=v;controls();},
         onMove:c=>{$('.d-compass i').style.transform='rotate('+(180-c.azimuth)+'deg)';}});
       if(s.sectionFloor){
         const external=frames.findLast(frame=>!frame.sectionFloor&&frame.camera);

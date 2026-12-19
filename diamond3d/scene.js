@@ -1,15 +1,15 @@
 import * as T from './vendor/three.module.min.js'
-import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=98'
-import {facadeMarks} from './diamond-marks.js?v=98'
-import {finishes} from './finishes.js?v=98'
-import {createSection} from './section.js?v=98'
+import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=100'
+import {facadeMarks} from './diamond-marks.js?v=100'
+import {finishes,horizonVisible} from './finishes.js?v=100'
+import {createSection} from './section.js?v=100'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
 const direction=(az,el)=>vector(Math.sin(az*rad)*Math.cos(el*rad),Math.sin(el*rad),-Math.cos(az*rad)*Math.cos(el*rad))
 const lime=0xefff52
 
-export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
+export function createScene(container,{onPick,onPreview,onError,onMove,onSpinChange}={}){
   let gl
   try{
     gl=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'})
@@ -138,6 +138,9 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     outline.add(fill)
   }
   world.add(outline)
+  const previewMat=new T.MeshBasicMaterial({color:0x57dfb1,transparent:true,opacity:.20,depthWrite:false})
+  const previewBorder=new T.LineBasicMaterial({color:0x91ffdd,toneMapped:false})
+  let previewId=null,hoverFrame=0,hoverEvent=null
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
   let state={units:[],night:false,available:false,selected:null,surroundings:false,sun:null,spin:false,sectionFloor:null}
   let byNumber=new Map(), byId=new Map(), frame=0, paused=false, disposed=false, stopped=false
@@ -263,6 +266,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   }
   function resize(){
     if(disposed)return
+    clearPreview()
     w=Math.max(1,container.clientWidth)
     h=Math.max(1,container.clientHeight)
     gl.setPixelRatio(Math.min(2.2,Math.max(1.18,window.devicePixelRatio||1),Math.sqrt(4200000/(w*h)))*quality)
@@ -360,18 +364,22 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       })
       mesh.instanceColor.needsUpdate=true
     }
-    const selected=byId.get(state.selected)
+    updateOutline()
+    section?.sync(byNumber,state)
+  }
+  function updateOutline(){
+    const selected=byId.get(previewId??state.selected)
     const chosen=selected&&selected.status!=='Vendido'?cells.get(selected.number):null
     outline.children.forEach((m,i)=>{
       const v=chosen?.volumes[i]
       m.visible=!!v
       if(!v)return
-      m.material=chosen.number==='LOJA'?lineOnly:markerMat
+      m.material=previewId?previewMat:chosen.number==='LOJA'?lineOnly:markerMat
+      m.children[0].material=previewId?previewBorder:borderMat
       const [x,y,z,w,h,d]=v
       m.position.set(x,y,z)
       m.scale.set(w+.21,h+.018,d+.21)
     })
-    section?.sync(byNumber,state)
   }
   function light(){
     const n=state.night,s=state.sun||{azimuth:200,altitude:31}
@@ -405,6 +413,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       byId=new Map(state.units.map(u=>[u.id,u]))
       byNumber=new Map(state.units.map(u=>[u.number,u]))
     }
+    if(!state.previewEnabled||!selectable(byId.get(previewId))||state.spin)clearPreview()
     if(prev.spin!==state.spin){
       stopped=false
       if(state.spin){
@@ -424,6 +433,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     if(state.spin&&!stopped){state.spin=false;stopped=true;onSpinChange?.(false)}
   }
   function fly(to,instant=false,duration=440,done,stage){
+    clearPreview()
     stop()
     framed=false
     sectionFramed=false
@@ -489,9 +499,33 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     cam.z=z*Math.cos(angle)+x*Math.sin(angle)
   }
   const ray=new T.Raycaster()
+  const hitPoint=vector(),pointer=new T.Vector2(),towerBounds=new T.Box3()
+  for(const p of proxy)towerBounds.union(p.bounds)
+  towerBounds.expandByScalar(.35)
   function pointRay(x,y){
     const bounds=canvas.getBoundingClientRect()
-    ray.setFromCamera(new T.Vector2((x-bounds.left)*2/bounds.width-1,1-(y-bounds.top)*2/bounds.height),camera)
+    ray.setFromCamera(pointer.set((x-bounds.left)*2/bounds.width-1,1-(y-bounds.top)*2/bounds.height),camera)
+  }
+  function selectable(unit){
+    return unit&&unit.status!=='Vendido'&&unit.match!==false&&(!state.available||unit.status==='Disponível')
+  }
+  function exteriorTarget(){
+    const hits=ray.intersectObjects([...groups.values()].filter(m=>m.visible&&m.material.colorWrite),false)
+    const hit=hits.find(h=>h.object.name!=='horizon'||horizonVisible(camera.position,h.point))
+    if(!hit)return
+    let number=batches.get(hit.object.name)[hit.instanceId].number
+    if(!number){
+      let nearest=hit.distance+.1
+      for(const p of proxy){
+        const v=ray.ray.intersectBox(p.bounds,hitPoint)
+        if(!v)continue
+        const dist=v.distanceTo(camera.position)
+        if(dist<nearest){number=p.number;nearest=dist}
+      }
+    }
+    if(number==='pool')return 'pool'
+    const unit=byNumber.get(number)
+    return selectable(unit)?unit.id:null
   }
   function pick(e){
     if(cutMotion)return
@@ -501,22 +535,33 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       if(unit&&unit.floor===state.sectionFloor)onPick?.(unit.id)
       return
     }
-    const hits=ray.intersectObjects([...groups.values()].filter(m=>m.visible&&m.material.colorWrite),false)
-    if(!hits.length)return
-    const hit=hits[0]
-    let number=batches.get(hit.object.name)[hit.instanceId].number
-    if(!number){
-      let nearest=hit.distance+.1
-      for(const p of proxy){
-        const v=ray.ray.intersectBox(p.bounds,vector())
-        if(!v)continue
-        const dist=v.distanceTo(camera.position)
-        if(dist<nearest){number=p.number;nearest=dist}
-      }
-    }
-    if(number==='pool'){onPick?.('pool');return}
-    const unit=byNumber.get(number)
-    if(unit&&unit.status!=='Vendido'&&unit.match!==false&&(!state.available||unit.status==='Disponível'))onPick?.(unit.id)
+    const target=exteriorTarget()
+    if(target)onPick?.(target)
+  }
+  function previewUnit(id){
+    const unit=byId.get(id)
+    const next=state.previewEnabled&&unit?.floor>0&&selectable(unit)?unit.id:null
+    if(next===previewId)return
+    previewId=next
+    updateOutline()
+    const cell=next&&cells.get(unit.number)
+    const anchor=cell?vector(...cell.anchor).project(camera):null
+    onPreview?.(next,anchor&&{x:(1+anchor.x)*w/2,y:(1-anchor.y)*h/2})
+    request()
+  }
+  function clearPreview(){
+    cancelAnimationFrame(hoverFrame)
+    hoverFrame=0
+    hoverEvent=null
+    previewUnit(null)
+    if(canvas.style.cursor==='pointer')canvas.style.cursor='grab'
+  }
+  function hover(){
+    hoverFrame=0
+    if(!hoverEvent)return
+    pointRay(hoverEvent.clientX,hoverEvent.clientY)
+    previewUnit(ray.ray.intersectsBox(towerBounds)?exteriorTarget():null)
+    canvas.style.cursor=previewId?'pointer':'grab'
   }
   const events=new AbortController()
   const listen=(el,event,callback)=>el.addEventListener(event,callback,{signal:events.signal,passive:false})
@@ -525,6 +570,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   const gap=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
   listen(canvas,'pointerdown',e=>{
     if(e.button!==0)return
+    clearPreview()
     if(state.spin)stop()
     canvas.setPointerCapture(e.pointerId)
     canvas.style.cursor='grabbing'
@@ -535,7 +581,13 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   })
   listen(canvas,'pointermove',e=>{
     const old=pointers.get(e.pointerId)
-    if(!old)return
+    if(!old){
+      if(e.pointerType==='mouse'&&!e.buttons&&!pointers.size&&state.previewEnabled&&!state.spin&&!motion&&!cutMotion&&!paused){
+        hoverEvent=e
+        if(!hoverFrame)hoverFrame=requestAnimationFrame(hover)
+      }
+      return
+    }
     const curr={x:e.clientX,y:e.clientY}
     if(!drag&&Math.hypot(curr.x-origin.x,curr.y-origin.y)<6)return
     stop()
@@ -562,7 +614,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     }
   }
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,evt,end)
-  listen(canvas,'wheel',e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-250,250)*.0018),{x:e.clientX,y:e.clientY})})
+  listen(canvas,'pointerleave',clearPreview)
+  listen(canvas,'wheel',e=>{e.preventDefault();clearPreview();zoom(Math.exp(-clamp(e.deltaY,-250,250)*.0018),{x:e.clientX,y:e.clientY})})
   listen(canvas,'keydown',e=>{
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-','Home'].includes(e.key))return
     stop()
@@ -598,11 +651,12 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     else{fly(fit());home=framed=true}
   }
   return {
-    set,focus,zoom,reset,getCamera:()=>({...cam}),setCamera:(value,animate=false)=>fly(value,!animate),
-    pause(value){paused=!!value;if(!paused)request()},
+    set,focus,zoom,reset,previewUnit,getCamera:()=>({...cam}),setCamera:(value,animate=false)=>fly(value,!animate),
+    pause(value){paused=!!value;if(paused)clearPreview();else request()},
     destroy(){
       if(disposed)return
       disposed=true
+      clearPreview()
       cancelAnimationFrame(frame)
       events.abort()
       observer.disconnect()
@@ -616,7 +670,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       signage.dispose()
       for(const mesh of fittings?.children||[])mesh.dispose()
       finish.dispose()
-      for(const r of [cube,sphere,round,frond,roof,edges,markerMat,lineOnly,borderMat,key.shadow,gl])r.dispose()
+      for(const r of [cube,sphere,round,frond,roof,edges,markerMat,lineOnly,borderMat,previewMat,previewBorder,key.shadow,gl])r.dispose()
       gl.forceContextLoss()
       canvas.remove()
     }

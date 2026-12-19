@@ -1,5 +1,5 @@
 import {facade,plans,levels,tours} from './catalog.js';
-import {btn,tool,back,icon,rooms,name,floor,area} from './ui.js?v=98';
+import {btn,tool,back,icon,rooms,name,floor,area} from './ui.js?v=100';
 import {portfolio,highResolution} from './portfolio.js';
 import {perspectivas} from './interiores.js';
 

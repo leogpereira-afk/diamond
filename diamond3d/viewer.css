@@ -41,6 +41,9 @@ dialog.d3{--ink:#171d1a;--lime:#efff52;--line:#dfe4df;--mute:#667069;--paper:#fa
 .d3 .d-camera button:nth-child(3){border-top:1px solid #dfe4df}
 .d3 .d-camera button[aria-pressed=true]{background:var(--lime);color:var(--ink)}
 .d3 .d-hint{top:auto;bottom:21px;left:auto;right:20px;transform:none;color:#fff;background:#121a18d9;font-size:12px;pointer-events:none}
+.d3 .d-hover-label{position:absolute;z-index:2;bottom:21px;right:20px;width:max-content;height:fit-content;max-width:calc(100% - 16px);border:1px solid #91ffdd;border-radius:12px;background:#10392f;color:white;padding:8px 12px;font-size:13px;font-weight:650;line-height:1.35;box-shadow:0 3px 12px #10291f38;pointer-events:none}
+.d3 .d-stage:has(.d-hover-label:not([hidden])) .d-hint{visibility:hidden}
+.d3 button.d-preview-unit{box-shadow:inset 0 0 0 2px #14795c;background:#d9f5e9;color:#154d3e}
 .d3 .d-compass{right:20px;top:18px;width:60px;height:60px;text-align:center;font-size:11px;border-radius:50%;padding-top:3px}
 .d3 .d-compass i{position:absolute;inset:15px;clip-path:polygon(50% 0,85% 98%,50% 76%,15% 98%);background:#1b3b2a}
 .d3 .d-legend{left:20px;bottom:20px;max-width:calc(100% - 40px);padding:0 13px}

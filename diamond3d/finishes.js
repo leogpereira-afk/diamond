@@ -1,5 +1,11 @@
 import * as T from './vendor/three.module.min.js'
 
+// A paisagem recortada em frente à câmera também deixa passar o ponteiro.
+const horizonCut=45,horizonMinRadius=40
+export function horizonVisible(eye,point){
+  return eye.x*point.x+eye.z*point.z<=horizonCut*Math.max(Math.hypot(eye.x,eye.z),horizonMinRadius)
+}
+
 // Campos periódicos compartilhados. Os detalhes ficam em metros e os reflexos acompanham a câmera.
 function fieldPixels(size,seed){
   let n=seed
@@ -211,7 +217,7 @@ export function finishes(world){
         float occupied=step(.63,texture2D(dField,floor(vec2(dW.x+dW.z,dW.y)/vec2(2.66,3.26))*.113).r);
         outgoingLight+=dDark*windowMask*occupied*vec3(.25,.17,.085);`,
       horizon:`
-        if(dot(cameraPosition.xz,dW.xz)>45.*max(length(cameraPosition.xz),40.))discard;
+        if(dot(cameraPosition.xz,dW.xz)>${horizonCut.toFixed(1)}*max(length(cameraPosition.xz),${horizonMinRadius.toFixed(1)}))discard;
         vec2 w=vec2(dW.x+dW.z+dSeed*1.85,dW.y-.62);
         vec2 grid=w/vec2(mix(1.96,2.73,dSeed),2.98);
         vec2 q=fract(grid);
