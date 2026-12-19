@@ -65,8 +65,7 @@ function selectionBorder(outline){
 const perimeterColors={
   selected:[0x424932,0xd6ed64],
   sold:[0x65283b,0xd87681],
-  excluded:[0x72555d,0xb8838b],
-  soldSelected:[0x77263e,0xe1ef6b]
+  excluded:[0x72555d,0xb8838b]
 }
 function markBorder(mesh,style){
   mesh.visible=!!style
@@ -78,19 +77,19 @@ function markBorder(mesh,style){
   }
   colors.needsUpdate=true
   mesh.userData.style=style
-  mesh.position.y=(style==='selected'||style==='soldSelected') ? .025 : 0
+  mesh.position.y=style==='selected' ? .025 : 0
 }
 
-function badge(number,unit,selected,enabled){
+function badge(number,unit,selected,matches){
   const canvas=document.createElement('canvas')
   const sold=unit?.status==='Vendido'
   canvas.width=sold?216:192;canvas.height=sold?140:84
   const ctx=canvas.getContext('2d')
   const status=unit?.pending?'Reservado':unit?.status
   const color=({'Disponível':'#a0edab','Reservado':'#ffc273','Vendido':'#f69c95'})[status]||'#b9c1c4'
-  ctx.fillStyle=sold?(enabled?'#70283c':'#69434e'):selected?'#e4f469':enabled?'#243333':'#505758'
-  ctx.strokeStyle=sold&&selected?'#ecfc72':selected?'#354023':'#f5f5e9'
-  ctx.lineWidth=sold&&selected?7:4
+  ctx.fillStyle=sold?(matches?'#70283c':'#69434e'):selected?'#e4f469':matches?'#243333':'#505758'
+  ctx.strokeStyle=selected?'#354023':'#f5f5e9'
+  ctx.lineWidth=4
   ctx.beginPath()
   ctx.roundRect(4,4,canvas.width-8,canvas.height-8,20)
   ctx.fill();ctx.stroke()
@@ -102,7 +101,7 @@ function badge(number,unit,selected,enabled){
     ctx.font='600 43px system-ui,sans-serif'
     ctx.fillText('Vendida',108,103)
   }else{
-    ctx.fillStyle=enabled?color:'#b8bdba'
+    ctx.fillStyle=matches?color:'#b8bdba'
     ctx.beginPath();ctx.arc(25,42,9,0,Math.PI*2);ctx.fill()
     if(selected){ctx.strokeStyle='#344333';ctx.lineWidth=3;ctx.stroke()}
     ctx.font='bold 46px system-ui,sans-serif'
@@ -358,9 +357,9 @@ export function createSection(floor,y,{unitEnd=null}={}){
   }
   function apartment(end,outline,spot){
     const number=String(floor*100+end)
-    footprints.push({number,outline})
     const material=new T.SpriteMaterial({transparent:true,depthWrite:false,depthTest:false})
     const sprite=new T.Sprite(material)
+    footprints.push({sprite,outline})
     const border=selectionBorder(outline)
     group.add(border);surfaces.push(border)
     sprite.userData.border=border
@@ -482,17 +481,18 @@ export function createSection(floor,y,{unitEnd=null}={}){
     sync(byNumber,state){
       for(const sprite of labels){
         const n=sprite.userData.number,u=byNumber.get(n)
-        const enabled=!!u&&u.match!==false&&(!state.available||u.status==='Disponível')
-        const selected=enabled&&u.id===state.selected,sold=u?.status==='Vendido'
-        sprite.userData.enabled=enabled
-        sprite.userData.pixelWidth=sold?(selected?56:52):(selected?47:40)
+        const matches=!!u&&u.match!==false&&(!state.available||u.status==='Disponível')
+        const sold=u?.status==='Vendido'
+        sprite.userData.enabled=matches&&!sold
+        const selected=sprite.userData.enabled&&u.id===state.selected
+        sprite.userData.pixelWidth=sold?52:(selected?47:40)
         sprite.userData.pixelHeight=sprite.userData.pixelWidth*(sold?140/216:84/192)
-        markBorder(sprite.userData.border,sold?(selected?'soldSelected':enabled?'sold':'excluded'):selected?'selected':null)
-        const key=[selected,enabled,u?.status,u?.pending].join('/')
+        markBorder(sprite.userData.border,sold?(matches?'sold':'excluded'):selected?'selected':null)
+        const key=[selected,matches,u?.status,u?.pending].join('/')
         if(key===sprite.userData.key)continue
         sprite.userData.key=key
         sprite.material.map?.dispose()
-        sprite.material.map=badge(n,u,selected,enabled)
+        sprite.material.map=badge(n,u,selected,matches)
         sprite.material.needsUpdate=true
       }
     },
@@ -540,11 +540,12 @@ export function createSection(floor,y,{unitEnd=null}={}){
     },
     pick(raycaster){
       if(!group.visible)return null
-      const hit=raycaster.intersectObjects(labels,false)[0]
-      if(hit)return hit.object.userData.enabled?hit.object.userData.number:null
-      if(!raycaster.ray.intersectPlane(plane,rayPoint))return null
-      const x=rayPoint.x/widthScale+5,z=rayPoint.z+Z
-      return footprints.find(unit=>contains(unit.outline,x,z))?.number??null
+      let sprite=raycaster.intersectObjects(labels,false)[0]?.object
+      if(!sprite&&raycaster.ray.intersectPlane(plane,rayPoint)){
+        const x=rayPoint.x/widthScale+5,z=rayPoint.z+Z
+        sprite=footprints.find(unit=>contains(unit.outline,x,z))?.sprite
+      }
+      return sprite?.userData.enabled?sprite.userData.number:null
     },
     destroy(){
       group.removeFromParent()

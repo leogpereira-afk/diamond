@@ -74,6 +74,10 @@ dialog.d3{--ink:#171d1a;--lime:#efff52;--line:#dfe4df;--mute:#667069;--paper:#fa
 .d3 .d-cell{position:relative;min-width:0;padding:0 0 4px;font-size:13px;border-radius:9px;border:1px solid transparent;font-variant-numeric:tabular-nums;background:var(--fill,#f2f4f4);color:var(--fg,#3c4540)}
 .d3 .d-cell:after{position:absolute;width:11px;bottom:6px;height:2px;border-radius:2px;background:var(--dot);content:""}
 .d3 .d-cell.pending:after{width:5px;height:5px;border-radius:50%}
+.d3 :is(.d-cell,.d-item,.d-section-unit):disabled{opacity:1}
+.d3 .d-cell.sold:disabled{color:#782440;background:#f8e8ed;border-color:#e6bcc9;padding-bottom:8px}
+.d3 .d-cell.sold:disabled:before{content:"";position:absolute;bottom:8px;width:6px;height:5px;border:1.5px solid currentColor;border-radius:4px 4px 0 0}
+.d3 .d-cell.sold:disabled:after{bottom:4px;width:10px;height:6px;border-radius:2px;background:currentColor}
 .d3 .d-item{display:block;width:100%;text-align:left;padding:10px 6px;border-width:0 0 1px;border-radius:0}
 .d3 .d-item>span{display:flex;align-items:center;gap:8px;line-height:1.9}
 .d3 .d-item>span+span{font-size:12px;color:var(--mute)}
@@ -346,13 +350,12 @@ dialog.d3{--ink:#171d1a;--lime:#efff52;--line:#dfe4df;--mute:#667069;--paper:#fa
 .d3 .d-section-row[data-status=sold]{background:#fcf4f6;box-shadow:inset 3px 0 #8c304c;padding-inline-start:4px}
 .d3 .d-section-row[data-status=sold] strong{color:#76253d}
 .d3 .d-section-row[data-status=sold] .d-section-unit{background:transparent}
-.d3 .d-section-row[data-status=sold] .d-section-unit:hover{background:#f6e4eb}
 .d3 .d-section-row .d-badge.sold,.d3 .d-section-detail .d-badge.sold{--dot:#ffdbe4;background:#7d2943;color:white;font-weight:700}
 .d3 .d-section-unit{flex:1 1 auto;min-width:0;justify-content:space-between;border-color:transparent;padding:3px 6px}
 .d3 .d-section-unit>span:first-child{text-align:left;display:grid;gap:2px}
 .d3 .d-section-unit strong{font-size:18px;font-variant-numeric:tabular-nums}
 .d3 .d-section-unit small{font-size:11px;font-weight:500}
-.d3 .d-section-unit:hover,.d3 .d-section-plan:hover{background:#f0f4e9}
+.d3 .d-section-unit:enabled:hover,.d3 .d-section-plan:enabled:hover{background:#f0f4e9}
 .d3 .d-section-plan{font-size:12px;padding:0 9px}
 .d3 .d-section-plan svg{width:16px}
 .d3 aside[data-panel=section] .d-footer{display:none}

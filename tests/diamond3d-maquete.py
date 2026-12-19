@@ -90,9 +90,10 @@ with sync_playwright() as playwright:
             }""",uid)
             page.touchscreen.tap(270,150)
             picks=page.evaluate('picks.slice()')
-            assert picks==[uid],(n,picks,camera)
+            expected_picks=[] if u['status']=='Vendido' else [uid]
+            assert picks==expected_picks,(n,u['status'],picks,camera)
             page.screenshot(path=str(shots/(n+'.jpg')),type='jpeg',quality=88)
-            results[n]=dict(u,camera=camera,picked=picks[0])
+            results[n]=dict(u,camera=camera,picked=picks[0] if picks else None)
             if n.endswith('08') or n in ['LOJA','1402']:print('Última unidade testada',n,flush=True)
         def check(js,expected):
             page.evaluate("async()=>{picks.length=0;"+js+"; await flush()}")
@@ -103,6 +104,8 @@ with sync_playwright() as playwright:
         # Mesma mira, em lados opostos. Não propagar toque após filtragem ou para vizinho oculto.
         check("view.setCamera({x:0,y:11.96,z:1.88,distance:37,azimuth:270,elevation:1})",['u-403'])
         check("view.setCamera({azimuth:90})",['u-404'])
+        # A unidade vendida continua na frente da 403. O toque não atravessa a fachada.
+        check("view.set({units:units.map(u=>u.number==='404'?{...u,status:'Vendido'}:u)})",[])
         check("view.set({units:units.map(u=>({...u,match:u.number==='403'}))})",[])
         check("view.set({units,available:true})",['u-404'])
         check("view.set({available:false});view.setCamera({x:0,y:5,z:2,distance:24,azimuth:270,elevation:1})",[])
@@ -183,7 +186,7 @@ with sync_playwright() as playwright:
         assert not errors, errors
 
 report=dict(navegador='Chrome '+version,plataforma=platform.platform(),tipo='Headless com toque emulado e movimento reduzido',
-    acoes=['83 seleções pelo centro da câmera após foco','piscina','403 e 404 em faces opostas','filtro sem propagação','garagem, técnica e núcleo sem vínculo',
+    acoes=['83 posições tocadas; vendidas bloqueadas, demais unidades selecionáveis','piscina','403 e 404 em faces opostas','venda e filtro sem propagação','garagem, técnica e núcleo sem vínculo',
            'giro reativado após pausa por toque','arraste sem toque residual','pinça sem toque residual e com zoom','câmera preservada em Noite e Livres','ângulo, zoom e foco mantidos entre o 8º e o 14º andar','10 desmontagens e recriações, um canvas por entrada'],
     requisicoes=traffic,erros=errors,bytes=sum((source/f).stat().st_size for f in modules),
     gzip=sum(len(gzip.compress((source/f).read_bytes())) for f in modules),resultados=results)

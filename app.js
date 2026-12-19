@@ -616,6 +616,7 @@
   }
   async function abrir3d(retorno, startVisit = false, plantaId = null) {
     if (!podeVer3d() || maquete || carga3d) return;
+    if (plantaId && STORE.unidadePorId(plantaId)?.status === 'Vendido') return;
     const origem = plantaId ? 'planta-un-'+plantaId : startVisit || retorno?.origem === 'apresentar-3d' ? 'apresentar-3d' : 'ver-3d';
     const carga = {origem}, scope = escopo3d();
     const listaTop = window.scrollY;
@@ -624,7 +625,7 @@
     let timer;
     try {
       const {openViewer} = await Promise.race([
-        import('./diamond3d/main.js?v=95'),
+        import('./diamond3d/main.js?v=96'),
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tempo de espera')),10000);})
       ]);
       if (carga!==carga3d || !podeVer3d() || scope!==escopo3d() || !document.getElementById(origem)) return;
@@ -769,22 +770,24 @@
           const temDesc = (u.desconto || 0) > 0;
           const restrito = u.status === 'Reservado' && !STORE.podeVerPainel();
           const pedida = resPend[u.id]; // pedido de reserva pendente → todos veem (evita 2 corretores no mesmo apto)
-          const clicavel = !cli && (u.status === 'Disponível' || podeSimularCompleto());
-          const abrirPlanta = verPlantas && Number(u.andar)>0;
+          const vendida = u.status === 'Vendido';
+          const clicavel = !vendida && !cli && (u.status === 'Disponível' || podeSimularCompleto());
+          const temPlanta = verPlantas && Number(u.andar)>0;
+          const abrirPlanta = temPlanta && !vendida;
           const numero = esc(String(u.unidade)), andar = esc(String(u.andar));
-          const ultima = plantasEspelho.ultima===String(u.id);
+          const ultima = !vendida && plantasEspelho.ultima===String(u.id);
           const atributos = `id="planta-un-${esc(u.id)}" data-planta="${esc(u.id)}" aria-label="Ver planta da unidade ${numero}" aria-haspopup="dialog"${ultima?' aria-description="Última planta vista"':''}`;
           const quartosMini = galeria ? plantasEspelho.q : plantasEspelho.rooms[u.id] || 1;
-          const mini = miniaturaEspelho(u,cfg,quartosMini,abrirPlanta,galeria);
+          const mini = miniaturaEspelho(u,cfg,quartosMini,temPlanta,galeria);
           const situacao = pedida && u.status === 'Disponível' ? `<span class="badge b-pedida" title="${esc(cli ? 'Reserva solicitada — aguardando confirmação' : pedida.deOutraEmpresa ? 'Outra imobiliária pediu a reserva desta unidade — aguardando a Domo confirmar' : 'Reserva solicitada por ' + (pedida.corretor || '') + ' — aguardando a Domo confirmar')}">⏳ reserva pedida</span>` : `<span class="badge ${u.status === 'Disponível' ? 'b-ok' : u.status === 'Vendido' ? 'b-red' : 'b-warn'}">${esc(u.status)}</span>`;
           if (galeria) {
             const cabecalho = !i || lista[i-1].andar!==u.andar
               ? `<h2 class="grupo-andar" data-andar="${andar}"><span>${andar}º andar</span><small></small></h2>` : '';
             return `${cabecalho}<article class="espelho-item planta-card${ultima?' planta-atual':''}" data-un="${numero}" data-andar="${andar}">
-              <button type="button" class="planta-abrir" ${atributos}>
-                <span class="planta-capa">${mini}${ultima?'<span class="planta-ultima">Última vista</span>':''}<span class="planta-ampliar" aria-hidden="true">↗</span></span>
+              <${abrirPlanta?'button type="button" '+atributos:'div'} class="planta-abrir">
+                <span class="planta-capa">${mini}${ultima?'<span class="planta-ultima">Última vista</span>':''}${abrirPlanta?'<span class="planta-ampliar" aria-hidden="true">↗</span>':''}</span>
                 <strong>Unidade ${numero}</strong><span class="planta-meta">Final ${numero.slice(-2)}${u.area?' · '+u.area.toLocaleString('pt-BR',{minimumFractionDigits:2})+' m²':''}</span>
-              </button><div class="planta-rodape">${situacao}${clicavel?`<a href="#/sim/${encodeURIComponent(u.id)}" aria-label="Ficha da unidade ${numero}">Ficha <span aria-hidden="true">→</span></a>`:''}</div></article>`;
+              </${abrirPlanta?'button':'div'}><div class="planta-rodape">${situacao}${clicavel?`<a href="#/sim/${encodeURIComponent(u.id)}" aria-label="Ficha da unidade ${numero}">Ficha <span aria-hidden="true">→</span></a>`:''}</div></article>`;
           }
           return `<div class="espelho-item" data-un="${numero}"><${clicavel ? 'a' : 'div'} class="lin ${u.status === 'Vendido' ? 'vendido' : u.status === 'Reservado' ? 'reservado' : ''} ${clicavel ? '' : 'lin-travada'}" data-un="${numero}" ${clicavel ? `href="#/sim/${encodeURIComponent(u.id)}"` : ''}>
             ${mini}

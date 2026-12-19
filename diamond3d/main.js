@@ -1,20 +1,21 @@
 import {stock,match,stamp,eligible,solar,daylight,today,time} from './domain.js';
 import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js';
-import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection} from './panels.js?v=95';
-import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=95';
+import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection} from './panels.js?v=96';
+import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=96';
 import {facade,plans} from './catalog.js';
 import {portfolio} from './portfolio.js';
-import {renderVisit,renderLayouts,showable,lastChapter} from './visita.js?v=95';
+import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=96';
 import {renderWalk} from './tour.js';
 
 const style = document.createElement('link');
-style.rel='stylesheet';style.href=new URL('viewer.css?v=95',import.meta.url);document.head.append(style);
+style.rel='stylesheet';style.href=new URL('viewer.css?v=96',import.meta.url);document.head.append(style);
 const visitStyle=document.createElement('link');
-visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=95',import.meta.url);document.head.append(visitStyle);
+visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=96',import.meta.url);document.head.append(visitStyle);
 const initialZoom=()=>({z:1,x:0,y:0});
 const compact=()=>matchMedia('(max-width: 860px)').matches;
 const overlays=new Set(['plan','leisure','photo','tour','view','compare','album','interior','render-plan','orbit-plan','guide','layouts','sheet','walk']);
 const reservedKeys=new Set(['__proto__','constructor','prototype']);
+const canSelectUnit=u=>!!u&&u.status!=='Vendido';
 export function openViewer(api,restore){
   const dialog=document.createElement('dialog');
   dialog.className='d3';dialog.setAttribute('aria-label',api.planId?'Plantas dos apartamentos Diamond':'Diamond · Espelho em 3D');
@@ -82,7 +83,7 @@ export function openViewer(api,restore){
         zoom:prev.zoom,spin:false,play:false,sectionFloor:prev.sectionFloor??null});
     }
     if(!prev)return;
-    if(s.selected&&!current()){s.selected=null;s.mode=s.sectionFloor?'section':'grid';}
+    clearUnavailableSelection();
     const picker=returningToPicker;returningToPicker=false;
     if(picker&&s.mode==='grid'){
       s.browsePlans=true;
@@ -91,7 +92,10 @@ export function openViewer(api,restore){
     paint();
     // O renderizador recompõe suavemente a câmera externa capturada ao abrir o prédio.
     if(prev.camera&&!(wasInSection&&!s.sectionFloor))scene?.setCamera(prev.camera,s.mode==='section');
-    if(locateOnReturn){scene?.focus(locateOnReturn);locateOnReturn=null;}
+    if(locateOnReturn){
+      if(canSelectUnit(units.find(u=>u.id===locateOnReturn)))scene?.focus(locateOnReturn);
+      locateOnReturn=null;
+    }
     panel.scrollTop=prev.scroll;
     layer.scrollTop=prev.layerScroll||0;
     const spot=layer.querySelector('.d-spot[aria-pressed=true]');
@@ -111,6 +115,16 @@ export function openViewer(api,restore){
   function markFilters(){
     units=units.map(u=>({...u,match:!!match(u,f)}));
   }
+  function clearUnavailableSelection(){
+    const sheet=s.mode==='sheet'||(s.mode==='orbit-plan'&&frames.at(-1)?.mode==='sheet');
+    const id=(sheet&&s.sheet?.id)||s.selected;
+    if(!id)return;
+    const unit=units.find(u=>u.id===id);
+    if(canSelectUnit(unit))return;
+    s.selected=null;
+    s.mode=s.sectionFloor?'section':'grid';
+    notice(unit?'Esta unidade foi vendida. Escolha outra.':'Unidade fora do cadastro atual.');
+  }
   function read(){
     const data=stock(api);
     const key=JSON.stringify([data,api.client&&api.showPrices()]);
@@ -119,8 +133,8 @@ export function openViewer(api,restore){
     units=data.units;issues=data.issues;online=data.online;previous=key;
     markFilters();
     for(const u of units)if(old.has(u.id)&&old.get(u.id)!==stamp(u)&&(s.selected===u.id||s.compare.includes(u.id)))changes.add(u.id);
-    s.compare=s.compare.filter(id=>units.some(u=>u.id===id));
-    if(s.selected&&!current()){s.selected=null;s.mode=s.sectionFloor?'section':'grid';notice('Unidade fora do cadastro atual.');}
+    s.compare=s.compare.filter(id=>units.some(u=>u.id===id&&canSelectUnit(u)));
+    clearUnavailableSelection();
     groups=gallery(api.store.getCfg()||{});
     return true;
   }
@@ -130,7 +144,7 @@ export function openViewer(api,restore){
       if(api.planId&&!current()){exit();return;}
       // Atualizações do espelho não podem reiniciar a câmera de um tour em andamento.
       if(s.mode!=='walk'&&(s.mode!=='guide'||s.guide.chapter===lastChapter))paint();
-      if(changes.size)notice('Dados atualizados. Confira as condições.');
+      if(changes.has(s.selected)||s.compare.some(id=>changes.has(id)))notice('Dados atualizados. Confira as condições.');
     }
     else legend();
   }
@@ -172,7 +186,13 @@ export function openViewer(api,restore){
     $('.d-tag').textContent=(document.getElementById('previa-aviso')?'Prévia · Dados fictícios · ':'')+(s.sectionFloor&&scene?s.sectionFloor+'º andar · Corte ilustrado':'Perspectiva ilustrada');
     $('.d-compass').hidden=s.mode!=='sun';
     $('.d-showcase').hidden=s.mode==='sun'||!!s.sectionFloor;
-    $('.d-hint').textContent=s.sectionFloor?(scene?'Toque em uma unidade do andar':''):s.night?'Luzes acesas indicam unidades vendidas':s.mode==='sun'?'Estudo ilustrativo de luz':s.selected?'':s.spin?'Toque para parar o giro':'Arraste para girar · Toque na fachada';
+    const hint=$('.d-hint');
+    if(s.sectionFloor){
+      const canPick=units.some(u=>u.floor===s.sectionFloor&&u.match&&canSelectUnit(u));
+      hint.textContent=scene?(canPick?'Toque em uma unidade do andar':'Nenhuma unidade selecionável neste andar com os filtros atuais.'):'';
+    }else{
+      hint.textContent=s.night?'Luzes acesas indicam unidades vendidas':s.mode==='sun'?'Estudo ilustrativo de luz':s.selected?'':s.spin?'Toque para parar o giro':'Arraste para girar · Toque na fachada';
+    }
     legend();
   }
   function drawPanel(){
@@ -212,7 +232,7 @@ export function openViewer(api,restore){
     $('#d-section-floor')?.focus({preventScroll:true});
   }
   function neighbors(){
-    const filtered=units.filter(u=>u.floor>0&&u.match&&(!s.sectionFloor||u.floor===s.sectionFloor)).sort((a,b)=>
+    const filtered=units.filter(u=>canSelectUnit(u)&&u.floor>0&&u.match&&(!s.sectionFloor||u.floor===s.sectionFloor)).sort((a,b)=>
       (api.planId?a.floor-b.floor:b.floor-a.floor)||a.number.localeCompare(b.number));
     const i=filtered.findIndex(u=>u.id===s.selected);
     return i<0?[]:[filtered[i-1],filtered[i+1]];
@@ -252,7 +272,7 @@ export function openViewer(api,restore){
       message.hidden=false;
       message.textContent=reason==='model'?'Não foi possível carregar o apartamento. Volte à planta e tente novamente.':'O 3D está indisponível neste navegador. Use Voltar à planta para continuar.';
     };
-    import('./unit-orbit.js?v=95').then(({openUnitOrbit})=>{
+    import('./unit-orbit.js?v=96').then(({openUnitOrbit})=>{
       if(signal.aborted)return;
       return openUnitOrbit(host,plan,s.orbitCamera,signal,unavailable);
     }).catch(unavailable);
@@ -324,7 +344,7 @@ export function openViewer(api,restore){
     if(s.mode==='sun'){notice('Volte à fachada para selecionar a unidade.');return;}
     if(id==='pool'){if(!s.sectionFloor)leisure(true);return;}
     const u=units.find(v=>v.id===id);
-    if(!u||reservedKeys.has(id))return;
+    if(!canSelectUnit(u)||reservedKeys.has(id))return;
     if(s.sectionFloor&&(!u.match||u.floor!==s.sectionFloor)){
       notice('Escolha uma unidade do andar exibido.');return;
     }
@@ -392,7 +412,7 @@ export function openViewer(api,restore){
       case 'section-exit':if(s.mode==='section')return back();return;
       case 'section-plan':{
         const u=units.find(x=>x.id===id&&x.match&&x.floor===s.sectionFloor);
-        if(s.mode!=='section'||!u)return;
+        if(s.mode!=='section'||!canSelectUnit(u))return;
         push('plan');s.selected=u.id;s.origin='plan';s.alternate=false;break;
       }
       case 'adjacent':adjacent(id);break;
@@ -411,8 +431,10 @@ export function openViewer(api,restore){
       }
       case 'layouts':push('layouts');break;
       case 'zoom-sheet':{
-        const parent=s.mode==='guide'?s.guide:current();
-        s.sheet={id:parent.id,final:parent.final,q:+el.dataset.qtd};
+        const inGuide=s.mode==='guide';
+        const unit=inGuide?guideChoice(units,s.guide).unit:current();
+        if(!inGuide&&!canSelectUnit(unit))return;
+        s.sheet={id:unit?.id||null,final:unit?.final||s.guide.final,q:+el.dataset.qtd};
         push('sheet');break;
       }
       case 'apply-rooms':chooseRoom(+el.dataset.qtd);return back();
@@ -568,7 +590,7 @@ export function openViewer(api,restore){
       if(compact()&&!s.size){s.size=1;drawPanel();}
     }
     sceneTimer=setTimeout(fail,12000);
-    import(token===1?'./scene.js?v=95':'./scene.js?v=95&retry='+token).then(({createScene})=>{
+    import(token===1?'./scene.js?v=96':'./scene.js?v=96&retry='+token).then(({createScene})=>{
       if(!alive||token!==attempt)return;
       scene=createScene(target,{onPick:select,onError:fail,onSpinChange:v=>{s.spin=v;controls();},
         onMove:c=>{$('.d-compass i').style.transform='rotate('+(180-c.azimuth)+'deg)';}});
@@ -582,7 +604,7 @@ export function openViewer(api,restore){
   }
   read();
   if(api.planId){
-    if(!units.some(u=>u.id===api.planId&&u.floor>0)){
+    if(!units.some(u=>u.id===api.planId&&u.floor>0&&canSelectUnit(u))){
       events.abort();dialog.remove();throw Error('Unidade sem vínculo com a planta');
     }
     Object.assign(s,{mode:'plan',origin:'plan',selected:api.planId,rooms:api.planRooms||s.rooms});

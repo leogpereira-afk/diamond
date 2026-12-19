@@ -7,7 +7,7 @@ import {positions,reconcile,match,daylight,solar,eligible,stock,amount,schedule}
 import {manifest} from '../diamond3d/architecture.js';
 import {levels,plans,facade,tours} from '../diamond3d/catalog.js';
 import {planFor} from '../diamond3d/media.js';
-import {floorSection} from '../diamond3d/panels.js';
+import {floorSection,inventory} from '../diamond3d/panels.js';
 
 const seed=JSON.parse(source('supabase/functions/dmd-api/seed-units.json'));
 const rows=seed.map(({unidade, andar})=>({id:'key-'+unidade,number:unidade,floor:andar}));
@@ -114,7 +114,7 @@ test('módulo 3D não integra o carregamento ou cache obrigatório da lista',()=
   assert.match(source('app.js'),/import\('\.\/diamond3d\/main.js/);
 });
 
-test('o corte identifica vendas do andar que o filtro oculta e só oferece ações para as linhas visíveis',()=>{
+test('o corte identifica as vendas visíveis e ocultas e mantém as visíveis sem ação de ficha ou planta',()=>{
   const units=[
     {id:'a',number:'803',floor:8,status:'Vendido',match:false},
     {id:'b',number:'804',floor:8,status:'Vendido',match:true},
@@ -128,5 +128,24 @@ test('o corte identifica vendas do andar que o filtro oculta e só oferece açõ
   assert.match(html,/1 unidade em atualização/);
   assert.doesNotMatch(html,/data-id="a"/);
   assert.match(html,/data-status="sold"/);
-  assert.match(html,/data-id="b"/);
+  const sold = html.match(/<article[^>]*data-status="sold"[^>]*>([\s\S]*?)<\/article>/)[1];
+  assert.match(sold,/804/);
+  assert.ok((sold.match(/<button\b[^>]*>/g)||[]).every(tag=>/\bdisabled\b/.test(tag)));
+  assert.match(html,/<button[^>]*data-act="section-plan"[^>]*data-id="d"/);
+});
+
+test('grade e lista mantêm o número da vendida para consulta e a reservada e a disponível selecionáveis',()=>{
+  const units=['Vendido','Reservado','Disponível'].map((status,i)=>({
+    id:'u'+i,number:String(403+i),floor:4,status,match:true
+  }));
+  const api={esc:String,filters:{busca:'',andar:'',status:'Vendido',verVendidas:true}};
+  for(const list of [false,true]){
+    const html=inventory(api,{list},units,[]);
+    assert.match(html,/403/);
+    const picks=(html.match(/<button\b[^>]*>/g)||[]).filter(tag=>tag.includes('data-act="pick"')&&!/\bdisabled\b/.test(tag));
+    assert.equal(picks.length,2);
+    assert.ok(!picks.some(tag=>tag.includes('data-id="u0"')));
+    assert.ok(picks.some(tag=>tag.includes('data-id="u1"')));
+    assert.ok(picks.some(tag=>tag.includes('data-id="u2"')));
+  }
 });

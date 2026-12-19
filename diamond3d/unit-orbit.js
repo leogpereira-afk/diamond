@@ -40,7 +40,7 @@ export async function openUnitOrbit(host,plan,pose,signal,onError){
       if(signal.aborted){unit.destroy();return;}
       initial.pitch=1.1;
     }else{
-      const {createSection}=await import('./section.js?v=95');
+      const {createSection}=await import('./section.js?v=96');
       if(signal.aborted)return;
       unit=createSection(plan.floor,0,{unitEnd:end});
     }

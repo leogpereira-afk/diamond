@@ -1,5 +1,5 @@
 import {amount,eligible,schedule,time,daylight,solar} from './domain.js';
-import {apartmentView} from './media.js?v=95';
+import {apartmentView} from './media.js?v=96';
 import {btn,tool,icon,back,status,kind,area,badge,floor,name,rooms,resultLabel} from './ui.js';
 
 const cash=(a,v)=>v?a.fmt(v, v%1 ? 2 : 0):'Sob consulta';
@@ -7,7 +7,11 @@ const label=(a,u,q)=>cash(a,amount(a,u,q));
 const info=(key,value)=>`<div><span>${key}</span><b>${value}</b></div>`;
 const table=(api,u)=>u.base?`<small>Tabela ${api.esc(u.table||'vigente')}</small>`:'';
 const options=(items,val)=>items.map(([v,l])=>`<option value="${v}" ${String(val)===String(v)?'selected':''}>${l}</option>`).join('');
-const pick=(api,u,cls,html)=>btn('pick',html,null,cls,`data-id="${api.esc(u.id)}" aria-label="${name(u)}, ${status(u)}"`);
+function pick(api,u,cls,html){
+  const attributes=`data-id="${api.esc(u.id)}" aria-label="${name(u)}, ${status(u)}"`;
+  if(u.status==='Vendido')return `<button type="button" class="${cls}" ${attributes} disabled>${html}</button>`;
+  return btn('pick',html,null,cls,attributes);
+}
 export function inventory(api,s,units,issues){
   const f=api.filters, rows=units.filter(u=>u.match);
   const floors=[...new Set(units.map(u=>u.floor))].sort((a,b)=>b-a);
@@ -31,7 +35,7 @@ export function inventory(api,s,units,issues){
     ${btn('pick-mode','Planta','map','','data-mode="plan" aria-pressed="'+!!s.browsePlans+'"')}</div>
   ${issues.length?'<p class="d-note">Há posições em revisão. Consulte a lista original para conferir o cadastro.</p>':''}
   ${grouped||'<p class="d-note">Nenhuma unidade corresponde à busca.</p>'+btn('clear','Limpar filtros','rotate','primary')}
-  <p class="d-mute">${s.list?'Valores para a configuração inicial.':'Os números seguem os finais de cada andar. Toque para localizar na torre.'}</p>`;
+  <p class="d-mute">${s.list?'Valores para a configuração inicial.':'Os números seguem os finais de cada andar.'}${rows.some(u=>u.status==='Vendido')?' Unidades vendidas estão bloqueadas.':''}</p>`;
 }
 export function floorSection(api,s,floorUnits,floors){
   const rows=floorUnits.filter(u=>u.match).sort((a,b)=>a.number.localeCompare(b.number));
@@ -54,14 +58,15 @@ export function floorSection(api,s,floorUnits,floors){
     </div>
     <div class="d-section-rows">${rows.map(u=>`<article class="d-section-row" data-status="${kind(u)}">
       ${pick(api,u,'d-section-unit',`<span><strong>${api.esc(u.number)}</strong><small>${area(u)}</small></span>${badge(u)}`)}
-      ${btn('section-plan','Planta','map','d-section-plan',`data-id="${api.esc(u.id)}" aria-label="Ver planta da unidade ${api.esc(u.number)}"`)}
+      ${u.status==='Vendido'?'':btn('section-plan','Planta','map','d-section-plan',`data-id="${api.esc(u.id)}" aria-label="Ver planta da unidade ${api.esc(u.number)}"`)}
     </article>`).join('')}</div>
     ${rows.length?'':`<p class="d-note">Nenhuma unidade corresponde aos filtros neste andar.</p>${btn('clear','Limpar filtros','rotate','d-link')}`}
   </section>`;
 }
 export function unitSwitcher(a,neighbors,sectionFloor=null){
   const swap=btn('choose-unit',sectionFloor?'Voltar ao '+sectionFloor+'º andar':'Trocar unidade',sectionFloor?'layers':'grid','d-swap');
-  const arrow=(unit,next)=>{
+  const arrow=(neighbor,next)=>{
+    const unit=neighbor?.status==='Vendido'?null:neighbor;
     const label=next?'Próxima':'Anterior', iconName=next?'next':'prev';
     const attributes=unit?`data-id="${a.esc(unit.id)}" aria-label="${next?'Próxima unidade':'Unidade anterior'}, ${unit.number}"`:`disabled aria-label="${label}"`;
     return btn('adjacent',`<span><small>${label}</small><b>${unit?.number||'—'}</b></span>`,iconName,'d-neighbor'+(next?' d-next':''),attributes);
@@ -128,7 +133,7 @@ export function comparison(a,s,units,changed){
       ${same?info('Valor',label(a,u,q(u)))+table(a,u):'<p>Tabelas em atualização</p>'}
       ${diff!=null?info('Em relação à '+first.number,(diff<0?'− ':diff>0?'+ ':'')+a.fmt(Math.abs(diff),2)):info('Comparação',u===first?'Referência':'A confirmar')}
       ${p&&same?info('Sinal',cash(a,p.ent))+info('Mensais',a.plan.resumoMensais(p,a.fmt))+info('Intermediárias',a.fmt(p.somaBaloes,2))+info('Saldo final',a.fmt(p.fin,2)):''}
-      ${pick(a,u,'primary','Ver na torre')}</article>`;
+      ${u.status==='Vendido'?'':pick(a,u,'primary','Ver na torre')}</article>`;
     }).join('')}
     ${rows.length<3?btn('another','Escolher outra unidade','plus'):''}</div>`;
 }

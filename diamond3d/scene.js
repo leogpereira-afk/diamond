@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import {architecture,manifest,L4,H} from './architecture.js'
 import {finishes} from './finishes.js'
-import {createSection} from './section.js?v=95'
+import {createSection} from './section.js?v=96'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
@@ -328,7 +328,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       })
       mesh.instanceColor.needsUpdate=true
     }
-    const chosen=cells.get(byId.get(state.selected)?.number)
+    const selected=byId.get(state.selected)
+    const chosen=selected&&selected.status!=='Vendido'?cells.get(selected.number):null
     outline.children.forEach((m,i)=>{
       const v=chosen?.volumes[i]
       m.visible=!!v
@@ -461,7 +462,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     pointRay(e.clientX,e.clientY)
     if(section){
       const unit=byNumber.get(section.pick(ray))
-      if(unit&&unit.floor===state.sectionFloor&&unit.match!==false&&(!state.available||unit.status==='Disponível'))onPick?.(unit.id)
+      if(unit&&unit.floor===state.sectionFloor)onPick?.(unit.id)
       return
     }
     const hits=ray.intersectObjects([...groups.values()].filter(m=>m.visible&&m.material.colorWrite),false)
@@ -479,7 +480,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     }
     if(number==='pool'){onPick?.('pool');return}
     const unit=byNumber.get(number)
-    if(unit&&unit.match!==false&&(!state.available||unit.status==='Disponível'))onPick?.(unit.id)
+    if(unit&&unit.status!=='Vendido'&&unit.match!==false&&(!state.available||unit.status==='Disponível'))onPick?.(unit.id)
   }
   const events=new AbortController()
   const listen=(el,event,callback)=>el.addEventListener(event,callback,{signal:events.signal,passive:false})

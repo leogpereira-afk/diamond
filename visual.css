@@ -65,9 +65,10 @@
 .grupo-andar::after{content:"";flex:1;height:1px;align-self:center;background:#cfd6c5}
 .galeria-plantas [hidden]{display:none}
 .planta-card{display:flex;flex-direction:column;overflow:hidden;background:white;border:1px solid #d3dbc9;border-radius:15px;box-shadow:0 2px 9px #27342209}
-.planta-card:hover,.planta-card:focus-within{border-color:#91a76f;box-shadow:0 3px 14px #28351e14}
+.planta-card:has(button):hover,.planta-card:focus-within{border-color:#91a76f;box-shadow:0 3px 14px #28351e14}
 .planta-card .planta-abrir{display:grid;justify-items:start;gap:4px;width:100%;flex:1;padding:0 0 11px;border:0;background:white;text-align:left;font:inherit;color:#293424;cursor:zoom-in}
 .planta-abrir:focus-visible{outline:3px solid #708b31;outline-offset:-3px}
+.planta-card div.planta-abrir{cursor:default}
 .planta-capa{position:relative;display:block;width:100%;height:clamp(118px,12.2vw,160px);border-bottom:1px solid #e8ecdf;margin-bottom:6px}
 .planta-capa .lin-foto{display:grid;place-items:center;width:100%;height:100%;padding:8px;border:0;border-radius:0;background-color:#fff}
 .planta-capa .mini-pendente{background:#edf1e6;color:#55634d;font:600 12px/1.3 system-ui,sans-serif;text-align:center}
