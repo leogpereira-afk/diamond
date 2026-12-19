@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 
 // Campos periódicos compartilhados. Os detalhes ficam em metros e os reflexos acompanham a câmera.
-function texture(size,seed){
+function fieldPixels(size,seed){
   let n=seed
   const random=()=>((n=(1664525*n+1013904223)>>>0)/4294967296)
   const pixels=new Float32Array(size*size)
@@ -17,7 +17,14 @@ function texture(size,seed){
       }
     }
   }
-  const tex=new T.DataTexture(Uint8Array.from(pixels,x=>Math.max(0,Math.min(255,128+x*172))),size,size,T.RedFormat)
+  return Uint8Array.from(pixels,x=>Math.max(0,Math.min(255,128+x*172)))
+}
+// Só a matriz de ruído é compartilhada entre visitas, independentemente do contexto WebGL.
+let noisePixels
+function texture(){
+  const size=256
+  noisePixels??=fieldPixels(size,1751)
+  const tex=new T.DataTexture(noisePixels,size,size,T.RedFormat)
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.magFilter=T.LinearFilter
   tex.minFilter=T.LinearMipMapLinearFilter
@@ -26,7 +33,7 @@ function texture(size,seed){
   return tex
 }
 export function finishes(world){
-  const field=texture(256,1751)
+  const field=texture()
   const u={dField:{value:field},dDark:{value:0},dFilter:{value:0},dLight:{value:new T.Vector3()}}
   const back=new T.Mesh(new T.SphereGeometry(470,32,16),new T.ShaderMaterial({
     uniforms:u,side:T.BackSide,depthWrite:false,
@@ -78,12 +85,11 @@ export function finishes(world){
       lit*=.66+.31*sy+fold+curtains*.11;
       vec3 dark=mix(vec3(.006,.018,.032)+outside*.064,lit,glow);
       vec3 coated=mix(glazing,dark,dDark);
-      // As esquadrias do hall e da vitrine não recebem cortinas residenciais.
-      // O reflexo muda com o observador e a profundidade é calculada no próprio vidro.
-      if(dW.y<7. && dW.z>21.) {
-        bool lobby=dW.x< -3.3;
-        vec3 local=vec3(dW.x-(lobby?-5.29:.9),dW.y,dW.z-(lobby?21.78:27.63));
-        vec3 depth=vec3(lobby?2.04:4.12,lobby?6.6:3.66,lobby?3.5:6.3);
+      // A esquadria do hall usa profundidade aparente; a vitrine tem interior geométrico.
+      bool lobby=dW.y<7. && dW.z>21. && dW.x< -3.3;
+      if(lobby) {
+        vec3 local=vec3(dW.x+5.29,dW.y,dW.z-21.78);
+        vec3 depth=vec3(2.04,6.6,3.5);
         vec3 side=mix(vec3(1.),vec3(-1.),step(vec3(0.),v));
         vec3 march=side/max(abs(v),vec3(.0001));
         vec3 steps=(vec3(side.x*depth.x,v.y<0.?depth.y:0.,v.z<0.?0.:-depth.z)-local)*march;
@@ -102,18 +108,48 @@ export function finishes(world){
         vec3 hall=(panel+frame)*(1.-.58*mullion);
         float skyBand=smoothstep(-.12,.085,r.y);
         vec3 reflected=mix(vec3(.045,.06,.071),vec3(.22,.295,.367),skyBand)*(.46+.62*clouds);
-        vec3 commercial=mix(hall*(lobby?.89:.58),reflected,.35+.52*f);
-        vec3 evening=lobby?hall*1.73:mix(vec3(.009,.018,.033),hall,.053+glow*1.62);
-        coated=mix(commercial,evening,dDark);
+        vec3 entrance=mix(hall*.89,reflected,.35+.52*f);
+        coated=mix(entrance,hall*1.73,dDark);
       }
       vec3 tint=diffuseColor.rgb;
       // As cores codificadas no atributo de instância só substituem o vidro em consulta.
-      float accented=smoothstep(.38,.56,max(tint.r,tint.g))*dFilter;
-      outgoingLight=mix(coated*(1.-.42*dFilter),tint*(.86+.14*t.y),accented)*(.55+.45*edge);
+      float queryFilter=lobby?0.:dFilter;
+      float accented=smoothstep(.38,.56,max(tint.r,tint.g))*queryFilter;
+      outgoingLight=mix(coated*(1.-.42*queryFilter),tint*(.86+.14*t.y),accented)*(.55+.45*edge);
   `
   function apply(mat,kind){
     const code={
       window:glass,
+      shopglass:`vec3 v=normalize(cameraPosition-dW);
+        vec3 reflected=reflect(-v,normalize(dN));
+        float fresnel=pow(1.-abs(dot(v,normalize(dN))),3.);
+        float skyline=texture2D(dField,vec2(reflected.x*.42+.13,.41)).r*.14-.07;
+        float sky=smoothstep(skyline-.035,skyline+.038,reflected.y);
+        vec3 day=mix(vec3(.085,.113,.117),vec3(.52,.65,.73),sky);
+        vec3 dusk=mix(vec3(.035,.050,.065),vec3(.105,.17,.25),sky);
+        outgoingLight=mix(day,dusk,dDark);
+        diffuseColor.a=mix(.09+.37*fresnel,.055+.24*fresnel,dDark);`,
+      shopfinish:`float grain=texture2D(dField,vec2(dW.x*.8+dW.z*.36,dW.y*.31)).r;
+        float ceiling=step(3.41,dW.y);
+        float grazing=.52+.48*max(0.,dot(normalize(dN),normalize(vec3(-.48,.68,.55))));
+        float lamp=exp(-.38*abs(dW.z-22.))*(.42+.58*pow(max(0.,cos((dW.x-1.)*2.19)),2.));
+        float back=1.-smoothstep(21.82,25.4,dW.z);
+        vec3 lamps=vec3(1.,.77,.51)*(.17+.31*back+.46*lamp);
+        float shelf=exp(-7.*mod(.69-dW.y+.55*6.,.55))*(1.-smoothstep(21.83,22.23,dW.z));
+        vec3 local=(vec3(.56,.51,.45)+lamps)*(.46+.54*grazing);
+        outgoingLight=diffuseColor.rgb*(local+vec3(.13,.115,.09)*ceiling)*(.92+.16*grain)+outgoingLight*mix(.30,.16,dDark);
+        outgoingLight+=diffuseColor.rgb*(lamps*.33+vec3(.65,.33,.11)*shelf)*dDark;`,
+      entryStone:`vec2 uv=dW.zy;
+        float row=floor(uv.y/.37);
+        vec2 tile=vec2(uv.x/.71+mod(row,2.)*.49,uv.y/.37);
+        vec2 edge=min(fract(tile),1.-fract(tile));
+        float mortar=1.-smoothstep(.009,.038,min(edge.x,edge.y));
+        float grain=texture2D(dField,uv*1.32).r;
+        float pebble=texture2D(dField,uv*4.66).r;
+        float slab=texture2D(dField,floor(tile)*.127).r;
+        float cone=exp(-.28*abs(dW.y-4.9))*(.76+.24*cos((dW.z-22.5)*3.02));
+        outgoingLight=outgoingLight*(.60+.3*slab+.31*grain+.16*pebble-.13*mortar)
+          + vec3(.76,.53,.30)*cone*(.17+.70*dDark);`,
       rail:`vec3 v=normalize(cameraPosition-dW),N=normalize(dN);
         float f=abs(dot(v,N));
         vec3 r=reflect(-v,N);
@@ -166,15 +202,26 @@ export function finishes(world){
         spill*=1.-smoothstep(4.15,5.19,abs(dW.x-.92));
         outgoingLight+=dDark*vec3(.71,.34,.109)*spill;
         outgoingLight*=.9+.14*texture2D(dField,dW.xy*.23).r;`,
+      city:`
+        float side=1.-step(.5,abs(dN.y));
+        vec2 opening=fract(vec2(dW.x+dW.z,dW.y-.8)/vec2(2.66,3.26));
+        vec2 pane=1.-smoothstep(vec2(.22,.18),vec2(.29,.24),abs(opening-.5));
+        float windowMask=side*pane.x*pane.y*smoothstep(.75,1.35,dW.y);
+        outgoingLight=mix(outgoingLight,outgoingLight*vec3(.65,.73,.77),windowMask);
+        float occupied=step(.63,texture2D(dField,floor(vec2(dW.x+dW.z,dW.y)/vec2(2.66,3.26))*.113).r);
+        outgoingLight+=dDark*windowMask*occupied*vec3(.25,.17,.085);`,
       horizon:`
         if(dot(cameraPosition.xz,dW.xz)>45.*max(length(cameraPosition.xz),40.))discard;
-        vec2 w=vec2(dW.x+dW.z,dW.y);
-        vec2 q=fract(w/vec2(2.14,2.88));
-        float win=(1.-smoothstep(.24,.33,abs(q.x-.5)))*(1.-smoothstep(.155,.26,abs(q.y-.5)));
+        vec2 w=vec2(dW.x+dW.z+dSeed*1.85,dW.y-.62);
+        vec2 grid=w/vec2(mix(1.96,2.73,dSeed),2.98);
+        vec2 q=fract(grid);
+        vec2 aa=max(fwidth(grid),vec2(.025));
+        float win=(1.-smoothstep(.22-aa.x,.26+aa.x,abs(q.x-.5)))*(1.-smoothstep(.14-aa.y,.19+aa.y,abs(q.y-.5)));
         win*=1.-step(.5,abs(dN.y));
-        float warm=smoothstep(.61,.685,texture2D(dField,floor(w/vec2(2.14,2.88))*.0971).r);
-        outgoingLight*=.71+.25*dSeed-.40*win;
-        outgoingLight+=dDark*win*warm*vec3(.82,.52,.24);`,
+        float warm=smoothstep(.61,.685,texture2D(dField,floor(grid)*.0971).r);
+        float aerial=smoothstep(63.,129.,length(dW.xz));
+        outgoingLight*=.74+.20*dSeed-win*mix(.28,.12,aerial);
+        outgoingLight+=dDark*win*warm*vec3(.53,.37,.22);`,
       leaf:`float speck=texture2D(dField,dW.xz*.53+dW.yy*.62).r;
         float tip=texture2D(dField,dW.xy*1.37+dW.zz*1.72).r;
         outgoingLight*=.35+speck*.56+.25*dN.y+.55*tip;

@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js'
-import {architecture,manifest,L4,H} from './architecture.js'
-import {finishes} from './finishes.js'
-import {createSection} from './section.js?v=96'
+import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=97'
+import {facadeMarks} from './diamond-marks.js?v=97'
+import {finishes} from './finishes.js?v=97'
+import {createSection} from './section.js?v=97'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
@@ -39,7 +40,9 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   const cells=manifest(), batches=new Map(), groups=new Map(), proxy=[]
   const cube=new T.BoxGeometry(), sphere=new T.IcosahedronGeometry(.5,1)
   const round=new T.CylinderGeometry(.5,.5,1,14), frond=new T.SphereGeometry(.5,12,5)
-  const parts={leaf:sphere,round,palm:frond}
+  // Prisma triangular com a cumeeira no eixo Z, normalizado como os volumes dos lotes.
+  const roof=new T.CylinderGeometry(.5,.5,1,3).rotateX(-Math.PI/2).translate(0,-.125,0).scale(2/Math.sqrt(3),4/3,1)
+  const parts={leaf:sphere,round,palm:frond,roofs:roof}
   const verts=sphere.attributes.position
   for(let i=0;i<verts.count;i++){
     const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
@@ -67,7 +70,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   for(const [kind,rows] of batches){
     const material=surface(kind)
     finish.apply(material,kind)
-    if(['ground','garden','blocks','city','horizon','leaf','round','palm'].includes(kind)){
+    if(['ground','garden','blocks','roofs','city','horizon','leaf','round','palm'].includes(kind)){
       const setup=material.onBeforeCompile
       material.customProgramCacheKey=()=>kind+'-section-context'
       material.onBeforeCompile=shader=>{
@@ -81,8 +84,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     }
     const mesh=new T.InstancedMesh(parts[kind]||cube,material,rows.length)
     mesh.name=kind
-    mesh.castShadow=!['ground','window','rail','water','horizon','accent','blocks'].includes(kind)
-    mesh.receiveShadow=kind!=='window'
+    mesh.castShadow=!['ground','window','shopglass','rail','water','horizon','accent','blocks','roofs'].includes(kind)
+    mesh.receiveShadow=kind!=='window'&&kind!=='shopglass'
     rows.forEach(({x,y,z,w,h,d,color,rot},i)=>{
       scratch.position.set(x,y,z)
       scratch.scale.set(w,h,d)
@@ -94,6 +97,31 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     groups.set(kind,mesh)
     world.add(mesh)
   }
+  const signage=facadeMarks()
+  world.add(signage.group)
+  const shopCenter=vector(.9,1.6,24.6)
+  let fittings=null
+  function showFittings(visible){
+    if(visible&&!fittings){
+      fittings=new T.Group()
+      const rows={box:[],round:[]}
+      shopFittings((x,y,z,w,h,d,color,shape='box')=>rows[shape].push({x,y,z,w,h,d,color}))
+      for(const [shape,items] of Object.entries(rows)){
+        const mesh=new T.InstancedMesh(shape==='round'?round:cube,groups.get('shopfinish').material,items.length)
+        items.forEach(({x,y,z,w,h,d,color},i)=>{
+          scratch.position.set(x,y,z)
+          scratch.rotation.set(0,0,0)
+          scratch.scale.set(w,h,d)
+          scratch.updateMatrix()
+          mesh.setMatrixAt(i,scratch.matrix)
+          mesh.setColorAt(i,new T.Color(color))
+        })
+        fittings.add(mesh)
+      }
+      world.add(fittings)
+    }
+    if(fittings)fittings.visible=visible
+  }
   for(const cell of cells.values()){
     for(const [x,y,z,w,h,d] of cell.volumes){
       proxy.push({number:cell.number,bounds:new T.Box3().setFromCenterAndSize(vector(x,y,z),vector(w,h,d))})
@@ -101,6 +129,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   }
   const edges=new T.EdgesGeometry(cube),outline=new T.Group()
   const markerMat=new T.MeshBasicMaterial({color:lime,transparent:true,opacity:.12,depthWrite:false})
+  const lineOnly=markerMat.clone()
+  lineOnly.visible=false
   const borderMat=new T.LineBasicMaterial({color:lime})
   for(let i=0;i<3;i++){
     const fill=new T.Mesh(cube,markerMat)
@@ -130,6 +160,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     return {x:0,y:section.group.position.y,z:.48,azimuth,elevation,distance}
   }
   function cutBuilding(height){
+    signage.cut(height)
     for(const [kind,count] of buildingCounts){
       const mesh=groups.get(kind),rows=batches.get(kind)
       let first=count,last=-1
@@ -284,6 +315,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       else if(camera.view?.enabled)camera.clearViewOffset()
       const target=vector(x,y,z)
       camera.position.copy(direction(azimuth,elevation)).multiplyScalar(distance).add(target)
+      showFittings(!section&&camera.position.z>20&&camera.position.distanceToSquared(shopCenter)<76**2)
       camera.lookAt(target)
       section?.scaleLabels(camera,w,h)
       world.fog.near=Math.max(48,distance+6)
@@ -334,6 +366,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       const v=chosen?.volumes[i]
       m.visible=!!v
       if(!v)return
+      m.material=chosen.number==='LOJA'?lineOnly:markerMat
       const [x,y,z,w,h,d]=v
       m.position.set(x,y,z)
       m.scale.set(w+.21,h+.018,d+.21)
@@ -359,6 +392,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     city.material.colorWrite=city.material.depthWrite=state.surroundings
     // A base urbana é um desenho de contexto sem projeção de sombras.
     groups.get('blocks').visible=!state.surroundings&&!state.sun
+    groups.get('roofs').visible=groups.get('blocks').visible
     gl.shadowMap.needsUpdate=true
   }
   function set(patch){
@@ -405,9 +439,9 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     }
     request()
   }
-  function focus(id){
+  function focus(id,{ground=false}={}){
     if(container.clientWidth!==w||container.clientHeight!==h)resize()
-    const c=cells.get(byId.get(id)?.number),portrait=Math.max(1,1/camera.aspect)
+    const c=cells.get(ground?'LOJA':byId.get(id)?.number),portrait=Math.max(1,1/camera.aspect)
     if(section){
       if(c?.floor!==state.sectionFloor)return false
       const pose=motion?.to||cam
@@ -415,7 +449,9 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
         distance:Math.min(pose.distance,Math.max(27,32/camera.aspect))},false,450)
       return true
     }
-    if(id==='pool')fly({azimuth:98,elevation:74,distance:31*portrait,x:2.12,y:42.43,z:-1.88})
+    // A perspectiva arquitetônica vê a placa do hall e o interior da loja na mesma tomada.
+    if(ground)fly({azimuth:164,elevation:1.5,distance:Math.max(22,32/camera.aspect),x:-.6,y:3.55,z:26})
+    else if(id==='pool')fly({azimuth:98,elevation:74,distance:31*portrait,x:2.12,y:42.43,z:-1.88})
     else if(id==='sun')fly({azimuth:223,elevation:46,distance:Math.max(134,fit().distance*1.3),x:0,y:12,z:0})
     else if(c){
       const [x,y,z]=c.anchor
@@ -577,8 +613,10 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
         m.material.map?.dispose()
         m.material.dispose()
       }
+      signage.dispose()
+      for(const mesh of fittings?.children||[])mesh.dispose()
       finish.dispose()
-      for(const r of [cube,sphere,round,frond,edges,markerMat,borderMat,key.shadow,gl])r.dispose()
+      for(const r of [cube,sphere,round,frond,roof,edges,markerMat,lineOnly,borderMat,key.shadow,gl])r.dispose()
       gl.forceContextLoss()
       canvas.remove()
     }
@@ -589,32 +627,40 @@ function landscape(box){
   box(0,-.12,0,490,.24,61,0xc4c2bc,'ground')
   for(const s of [-1,1]){
     box(0,-.186,s*35.7,490,.02,10.25,0x5a6066,'ground')
-    box(0,-.095,s*30.51,490,.18,.23,0xfaf8ed,'ground')
+    box(0,-.095,s*30.51,490,.18,.23,0xd6d2c6,'ground')
+    box(0,-.169,s*30.81,150,.018,.36,0x777770,'ground')
     for(let j=-19;j<=19;j++)box(j*5,-.172,s*35.7,2.5,.015,.11,0xf4f0df,'ground')
   }
+  const plaster=[0xd7d2c8,0xb9bfc0,0xd4c1af,0xc9c5ba,0xd2c9b1]
   for(const s of [-1,1]){
     for(let i=0;i<6;i++){
       const x=s*(14+i*14)
       for(let j=-1;j<=1;j++){
         const y=4+(i*7+j*4+13+s)%(i===0?5:10)
-        box(x,y/2,j*17,10,y,14,0xd7d7d3,'city')
-        box(x+s*2,y+.6,j*17-3,4,1.2,6,0xd7d7d3,'city')
-        for(let l=3.28;l<y;l+=3.26)box(x,l,j*17,10.07,.6,14.07,0xcbd2d6,'city')
+        const wall=plaster[(i+2*(j+1)+(s+1))%plaster.length]
+        box(x,y/2,j*17,10,y,14,wall,'city')
+        box(x+s*2,y+.6,j*17-3,4,1.2,6,wall,'city')
+        for(let l=3.28;l<y;l+=3.26)box(x,l,j*17,10.07,.6,14.07,0xb3b4b0,'city')
       }
     }
   }
   // Árvores, quadras e massas ao fundo são referências esquemáticas, sem valor cadastral.
   const random=randomSequence()
+  const crowns=[
+    [0x597054,0x6d8156,0x74875d], [0x627440,0x7b864e,0x859054],
+    [0x476453,0x587565,0x667e67], [0x637652,0x758557,0x81925e]
+  ]
   function tree(x,z,height){
     height*=.76
     if(Math.abs(z)>40&&Math.abs(x)<16)height*=.56
-    box(x,height*.43,z,.19,height*.86,.19,0x584737,'round')
-    const tint=[0x57633d,0x485c45,0x526349,0x3f5947,0x6f7641][Math.floor(random()*5)]
-    for(let k=0;k<7;k++){
-      const offset=height*.44*Math.sqrt(k/7),radius=(.40+random()*.35)*height
-      const angle=k*2.4
-      box(x+offset*Math.sin(angle),height+(random()*.27+.10-.36*k/7)*height,z+offset*Math.cos(angle),
-        radius*1.18,radius*.92,radius*1.25,tint,'leaf',null,k)
+    const palette=crowns[Math.floor(random()*crowns.length)],width=.65+random()*.43
+    const depth=1.7-width,turn=random()*6.28
+    box(x,height*.45,z,.10+.017*height,height*.9,.10+.017*height,0x796953,'round')
+    for(let k=0;k<6;k++){
+      const angle=k*2.4+turn,radius=height*(.59+random()*.17)
+      const offset=k?height*width*.25:0
+      box(x+offset*Math.sin(angle),height*(k===0?1.09:.82+random()*.17),z+offset*Math.cos(angle),
+        radius*width,k===0?radius*depth:radius*depth*.83,radius*width*1.06,palette[k%3],'leaf',null,angle)
     }
   }
   for(const s of [-1,1])for(const z of [-29,29,-44,44]){
@@ -629,10 +675,17 @@ function landscape(box){
       for(const z of [-17,0,17]){
         const h=i===0?.48:1.7+random()*2.6
         const w=8+random()*2.5,d=9.2+random()*3.6
-        box(x,.025,z,13.8,.05,16.91,i===0?0x878e79:0xb3afa2,'garden')
-        box(x,.05+h*.5,z,w,h,d,0xc7c8c6,'blocks')
-        box(x,.12+h,z,w+.31,.16,d+.31,[0xb0aeab,0xaa9385,0x9da7a7,0xb49e93][Math.floor(random()*4)],'blocks')
-        if(i>0)box(x+1.06,h+.53,z-1.52,w*.65,.7,d*.55,0xcccbc5,'blocks')
+        box(x,.025,z,13.8,.05,16.91,i===0?0x868d78:0xb4ac99,'garden')
+        const wall=plaster[Math.floor(random()*plaster.length)]
+        box(x,.05+h*.5,z,w,h,d,wall,'blocks')
+        if(i>0&&random()<.62){
+          const rise=.85+random()*.82
+          box(x,h+.05+rise*.5,z,w+.38,rise,d+.44,random()>.5?0xad7b62:0x9d7969,'roofs')
+          box(x+s*w*.49,h*.26,z+1.3,2.35,h*.52,d*.58,wall,'blocks')
+        }else{
+          box(x,.12+h,z,w+.31,.16,d+.31,i?0xacaaa2:0xc2beb0,'blocks')
+          if(i>0)box(x+1.06,h+.53,z-1.52,w*.65,.7,d*.55,wall,'blocks')
+        }
         if(random()>.4||i===0)tree(x+s*6.34,z+random()*10-5,3.36+random()*3.7)
       }
     }
@@ -650,10 +703,11 @@ function landscape(box){
     for(const x of [-2.06,3.17,7.97]){
       const height=(x>7?5.05:4.2)+random()*.56,z=s*29.44
       box(x,height/2,z,.118,height,.118,0x806044,'round')
-      box(x,.016,z,.72,.04,.72,0x514335,'round')
-      for(let j=0;j<17;j++){
+      box(x,.016,z,.69,.035,.69,0x867d6c,'round')
+      box(x,.034,z,.56,.02,.56,0x5e5440,'round')
+      for(let j=0;j<14;j++){
         const turn=j*2.39,reach=.43+random()*.53
-        box(x+reach*Math.cos(turn),height+Math.sin(turn*.55)*.41,z-reach*Math.sin(turn),reach*2.24,.81,.31,j%2?0x80964b:0x536634,'palm',null,turn)
+        box(x+reach*Math.cos(turn),height+Math.sin(turn*.55)*.32,z-reach*Math.sin(turn),reach*2.24,.73,.34,j%2?0x859857:0x5b784a,'palm',null,turn)
       }
     }
   }
@@ -664,34 +718,48 @@ function landscape(box){
     box(x,7.14,s*31.48,.36,.12,.68,0x7a8086)
     for(let k=0;k<8;k++)box(pos+s*3,-.159,s*(31.85+.99*k),3.5,.014,.39,0xe8e5d4,'ground')
   }
-  for(let i=0;i<16;i++)box(-6.9+random()*.8,.18+random()*.4,22.8+random()*4.3,.58,.72,.67,i%2?0x66863f:0x96a751,'leaf')
+  // Faixa plantada no hall recuado, atrás do alinhamento da vitrine.
+  box(-6.57,.047,24.97,1.04,.085,4.4,0x645c4a,'garden')
+  for(let i=0;i<15;i++){
+    const x=-6.88+random()*.62,z=22.91+i*.295
+    const h=.25+random()*.39
+    box(x,h*.52+.074,z,.45+random()*.28,h,.63,i%3?0x69834f:0x92a45c,'leaf',null,i)
+    if(i%3===0)for(let j=0;j<4;j++){
+      const turn=j*1.57+i
+      box(x+.14*Math.cos(turn),h*.6+.15,z-.14*Math.sin(turn),.56,.35,.12,0x98ad63,'palm',null,turn)
+    }
+  }
+  // Bordas ajardinadas na margem oposta: três trechos descontínuos e baixos.
+  for(const x of [-28,-9,17]){
+    box(x,-.12,42.15,9.1,.16,1.42,0xa5a091,'ground')
+    box(x,-.015,42.15,8.86,.09,1.20,0x7a795b,'garden')
+    for(let k=0;k<11;k++){
+      const cx=x+(k-5)*.78,cz=42.12+random()*.28,h=.23+random()*.18
+      box(cx,h*.48,cz,1.05,h,.88,k%2?0x768b53:0x8b9759,'leaf',null,k)
+      if(k%3===1)box(cx+.12,h*.88,cz+.06,.34,.13,.32,0xb97966,'leaf',null,k)
+    }
+  }
 }
 
 function randomSequence(){
   let seed=357
   return ()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296)
 }
-function surface(kind){
-  if(kind==='window'||kind==='accent')return new T.MeshBasicMaterial()
-  const unlit=['store','domo','diamond'].includes(kind)
-  if(kind==='rail')return new T.MeshLambertMaterial({transparent:true,opacity:.59,depthWrite:false})
-  const mat=unlit?new T.MeshBasicMaterial():new T.MeshLambertMaterial()
-  const scales={stone:2,brick:2.4,deck:1.8,facade:1.4,water:2.1,ground:3}
-  if(!(kind in scales)&&!unlit)return mat
+// As imagens são determinísticas. Cada contexto WebGL cria e libera suas próprias texturas.
+const surfaceImages=new Map()
+function surfaceImage(kind,unlit){
+  if(surfaceImages.has(kind))return surfaceImages.get(kind)
   const canvas=document.createElement('canvas')
   canvas.width=256
   canvas.height=256
   const ctx=canvas.getContext('2d'),random=randomSequence()
-  if(kind==='store'||kind==='domo'||kind==='diamond'){
-    ctx.font=kind==='diamond'?'600 48px sans-serif':'bold 71px sans-serif'
+  if(unlit){
+    ctx.font='bold 71px sans-serif'
     ctx.textBaseline='middle'
     ctx.textAlign='center'
     ctx.fillStyle='#ffffff'
-    ctx.scale(1,kind==='diamond'?4.5:3.25)
-    ctx.fillText(kind==='store'?'LOJA':kind==='diamond'?'DIAMOND':'DOMO',128,kind==='diamond'?29:40,245)
-    mat.alphaTest=.05
-    mat.transparent=true
-    mat.depthWrite=false
+    ctx.scale(1,3.25)
+    ctx.fillText('LOJA',128,40,245)
   }else{
     ctx.fillStyle='#f9f9f9'
     ctx.fillRect(0,0,256,256)
@@ -725,7 +793,23 @@ function surface(kind){
       }
     }
   }
-  const tex=new T.CanvasTexture(canvas)
+  surfaceImages.set(kind,canvas)
+  return canvas
+}
+function surface(kind){
+  if(kind==='window'||kind==='accent')return new T.MeshBasicMaterial()
+  if(kind==='shopglass')return new T.MeshBasicMaterial({transparent:true,depthWrite:false})
+  const unlit=kind==='store'
+  if(kind==='rail')return new T.MeshLambertMaterial({transparent:true,opacity:.59,depthWrite:false})
+  const mat=unlit?new T.MeshBasicMaterial():new T.MeshLambertMaterial()
+  const scales={stone:2,brick:2.4,deck:1.8,facade:1.4,water:2.1,ground:3}
+  if(!(kind in scales)&&!unlit)return mat
+  if(unlit){
+    mat.alphaTest=.05
+    mat.transparent=true
+    mat.depthWrite=false
+  }
+  const tex=new T.CanvasTexture(surfaceImage(kind,unlit))
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.anisotropy=2
   mat.map=tex

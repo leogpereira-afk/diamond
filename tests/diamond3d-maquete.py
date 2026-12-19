@@ -12,7 +12,7 @@ dest = Path(sys.argv[1]) if len(sys.argv)>1 else project.parent/'evidencias'/'ma
 dest.mkdir(exist_ok=True,parents=True)
 shots=dest/'fotos'
 shots.mkdir(exist_ok=True)
-modules=['scene.js','architecture.js','finishes.js','section.js','section-plans.js','section-materials.js',
+modules=['scene.js','architecture.js','finishes.js','diamond-marks.js','section.js','section-plans.js','section-materials.js',
          'vendor/three.module.min.js','vendor/three.core.min.js']
 base='http://127.0.0.1/'
 traffic=[]

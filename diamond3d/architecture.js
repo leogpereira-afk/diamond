@@ -133,7 +133,6 @@ export function architecture(box,cells){
   for(let i=0;i<7;i++)box(.98,44.19-i*.105,2.53+i*.58,.2,.16,5.6-i*.58,ivory,'canopy')
   box(0,46.17,11.27,W,3.9,5.12,ivory,'facade')
   box(3.54,46.17,14.63,2.86,3.9,1.71,ivory,'facade')
-  for(const s of [-1,1])box(s*(X+.01),46.34,11.27,.045,1.06,3.77,metal,'domo')
   box(0,48.09,11.27,W+.12,.08,5.24,cement)
   box(0,R+.155,.64,9.85,.16,15.55,0xd5b392,'deck')
   box(2.91,R+.69,.85,3.89,.93,13.32,cement)
@@ -170,16 +169,27 @@ export function architecture(box,cells){
   box(0,5.17,-28.33,14.68,.56,.12,shade)
   box(2.07,6.19,24.51,10.68,4.87,6.23,0xcdbaa7,'brick')
   box(6.22,1.88,24.51,2.21,3.82,6.23,0xcdbaa7,'brick')
-  box(.9,1.81,24.47,8.23,3.65,6.27,smoke,'window','LOJA')
-  box(-7.216,3.32,24.92,.025,.91,3.72,0x212318,'diamond')
-  box(-5.28,6.997,27.77,2.48,.533,.05,white,'diamond')
+  // A parede de pedra do hall recebe a marca em relevo, pelo lado interno.
+  box(-7.235,3.28,24.64,.08,6.56,6.16,0xc7b7a1,'entryStone')
+  // O vão original tem 8,23 m. A pele de vidro fica à frente de um recuo real de seis metros.
+  box(.9,1.50,27.602,8.23,2.96,.018,0xffffff,'shopglass','LOJA')
+  box(.9,.052,24.58,8.24,.10,6.30,0xd3c5b3,'shopfinish','LOJA')
+  box(.9,3.56,24.59,8.23,.16,6.26,0xa77551,'shopfinish','LOJA')
+  box(.9,1.79,21.65,8.23,3.54,.14,0xb99874,'shopfinish','LOJA')
+  for(const x of [-3.253,5.073])box(x,1.79,24.59,.09,3.54,6.26,0xcab396,'shopfinish','LOJA')
+  for(const x of [-1.86,1.12,4.10])box(x,3.47,24.63,.035,.023,4.87,0xffe2ab,'accent','LOJA')
+  box(.92,.077,27.77,8.34,.07,.28,0xb6aaa0,'shopfinish','LOJA')
   box(.94,3.36,27.81,1.72,.47,.018,white,'store','LOJA')
   box(.92,3.36,27.59,8.31,.76,.39,metal,'trim','LOJA')
   box(.92,3.76,27.72,8.35,.052,.2,0xffd48a,'accent','LOJA')
   box(.92,.128,27.69,8.35,.105,.2,0x353639,'trim','LOJA')
   for(let i=0;i<5;i++)for(const x of [-6.91,-3.77])
     box(x,6.61,22.5+i*1.09,.088,.064,.088,0xffe9b6,'accent')
-  for(let i=0;i<=8;i++)box(-3.19+i*1.022,1.49,27.634,.067,2.97,.077,metal,'trim','LOJA')
+  for(const x of [-3.19,-1.7,-.55,.52,1.59,3.30,5.01]){
+    box(x,1.49,27.635,.047,2.97,.068,metal,'trim','LOJA')
+  }
+  box(.52,2.48,27.645,2.16,.042,.068,metal,'trim','LOJA')
+  for(const x of [.43,.61])box(x,1.07,27.68,.022,.57,.043,0xa79782,'trim','LOJA')
   box(.97,5.57,27.67,8.55,1.7,.14,metal)
   for(let i=-4;i<=4;i++)box(.97,5.57+i*.166,27.78,8.49,.068,.21,0x6e4530)
   for(let i=0;i<=6;i++)box(-3.29+i*1.42,5.57,27.9,.06,1.72,.07,metal)
@@ -191,4 +201,44 @@ export function architecture(box,cells){
   for(const y of [2.45,4.23])box(-5.29,y,21.8,4.11,.08,.09,metal)
   for(const x of [-6.61,-5.29,-3.97])box(x,3.26,21.8,.08,6.54,.09,metal)
   box(0,-.09,-.3,15,.18,56.1,ivory)
+}
+
+// Ambientação ilustrativa em três planos de exposição, criada ao aproximar do térreo.
+export function shopFittings(piece){
+  const walnut=0x896044, brass=0xb59c77, dark=0x453e37, ivory=0xece0c8
+  const tints=[0xc29c69,0xe7d5b3,0x80917b,0xb68561,0xa8a49a]
+  function shelf(x,width){
+    piece(x,1.49,21.82,width,2.68,.13,0x83664d)
+    for(const side of [-1,1])piece(x+side*(width/2-.03),1.50,22.02,.045,2.70,.43,brass)
+    piece(x,.39,22.04,width,.53,.49,walnut)
+    for(let row=0;row<4;row++){
+      const y=.69+.55*row
+      piece(x,y,22.06,width,.047,.51,walnut)
+      piece(x,y-.027,22.23,width-.12,.012,.022,0xffd395)
+      for(let j=0;j<5;j++){
+        const px=x+(j-2)*(width-.37)/5
+        const h=.14+.045*((j+row*2)%4)
+        piece(px,y+.028+h/2,22.06,.16,h,.155,tints[(row*3+j)%5],j%2?'box':'round')
+        if(!(j%2))piece(px,y+.035+h,22.06,.084,.057,.084,brass,'round')
+      }
+    }
+  }
+  shelf(-1.85,1.98);shelf(1.03,2.60);shelf(3.96,1.57)
+  // Contraste sob os pés e apoios recuados deixam o piso visível entre as peças.
+  for(const [x,z,w,h] of [[-1.72,25.30,1.77,.87],[2.67,24.50,2.48,.97]]){
+    piece(x,.112,z,w-.30,.02,.66,0x9a8977)
+    for(const s of [-1,1])piece(x+s*(w/2-.22),h/2+.07,z,.11,h-.10,.56,dark)
+    piece(x,h,z,w,.09,.84,walnut)
+    piece(x,h+.055,z,w-.035,.025,.81,ivory)
+    for(let j=0;j<3;j++){
+      const k=.68+j*.23,px=x+(j-1)*.30
+      piece(px,h+.068+.135*k,z-.09,.21*k,.27*k,.21*k,tints[j+1],'round')
+      piece(px,h+.068+.29*k,z-.09,.11*k,.06*k,.11*k,tints[j+1],'round')
+    }
+  }
+  for(const x of [-1.75,1.65,3.64]){
+    piece(x,3.22,23.73,.014,.53,.014,dark)
+    piece(x,2.90,23.73,.34,.14,.34,brass,'round')
+    piece(x,2.826,23.73,.29,.012,.29,0xffe3ac,'round')
+  }
 }

@@ -1,5 +1,5 @@
 import {facade,plans,levels,tours} from './catalog.js';
-import {btn,tool,back,icon,rooms,name,floor,area} from './ui.js';
+import {btn,tool,back,icon,rooms,name,floor,area} from './ui.js?v=97';
 import {portfolio,highResolution} from './portfolio.js';
 import {perspectivas} from './interiores.js';
 
@@ -16,7 +16,7 @@ export function planFor(a,u,q) {
   if(!u)return null;
   const cfg=a.store.getCfg()||{}, raw=a.store.unidadePorId(u.id);
   const fileId=a.proposal.fotoPlanta(raw,cfg,q);
-  if(u.floor===14)return fileId?{fileId,points:[]}:null;
+  if(u.floor===0||u.floor===14)return fileId?{fileId,points:[]}:null;
   const local=plans[u.final+'-'+q];
   if(!fileId)return local;
   const url=a.proposal.urlPlantaPublicada(fileId);

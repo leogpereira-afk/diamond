@@ -1,5 +1,5 @@
 import {tours} from './catalog.js';
-import {btn,tool,icon} from './ui.js';
+import {btn,tool,icon} from './ui.js?v=97';
 
 // Apelidos da versão do Layama publicada nos dois endereços da Domo.
 // As câmeras são do decorado e do lazer, sem associação a uma unidade específica.

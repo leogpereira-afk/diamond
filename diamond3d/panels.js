@@ -1,6 +1,7 @@
 import {amount,eligible,schedule,time,daylight,solar} from './domain.js';
-import {apartmentView} from './media.js?v=96';
-import {btn,tool,icon,back,status,kind,area,badge,floor,name,rooms,resultLabel} from './ui.js';
+import {apartmentView,planFor} from './media.js?v=97';
+import {portfolio} from './portfolio.js';
+import {btn,tool,icon,back,status,kind,area,badge,floor,name,rooms,resultLabel} from './ui.js?v=97';
 
 const cash=(a,v)=>v?a.fmt(v, v%1 ? 2 : 0):'Sob consulta';
 const label=(a,u,q)=>cash(a,amount(a,u,q));
@@ -88,19 +89,32 @@ function payment(a,u,q){
     <small>Condições iniciais. Ajustes e confirmação no simulador.</small>
   </details>`;
 }
-export function details(a,s,u,units,changed){
+const entryPerspective=portfolio.find(item=>item.key==='entrada');
+function entranceLink(cover=false){
+  const sizes=cover?`srcset="${entryPerspective.thumb} 192w, ${entryPerspective.fallback} 1560w" sizes="(max-width: 860px) 82px, 430px"`:'';
+  return btn('ground-photo',`<img src="${entryPerspective.thumb}" ${sizes} decoding="async" alt=""><span>Ver entrada e vitrine</span>${icon('expand')}`,null,'d-entrance-photo');
+}
+export function groundPanel(previous){
+  return `<section class="d-ground-panel">
+    ${back(previous==='unit'?'Voltar à unidade':'Voltar ao espelho')}
+    <h2>Térreo</h2>
+    ${entranceLink(true)}
+  </section>`;
+}
+export function details(a,s,u,units,changed,fromGround=false){
   const q=s.rooms[u.id]||1, active=s.compare.includes(u.id);
   const perspective=apartmentView(u,q);
   const others=units.filter(x=>x.id!==u.id&&x.status==='Disponível'&&!x.pending&&x.ready);
   const related=(title,arr)=>!arr.length?'':`<div class="d-related"><strong>${title}</strong><div>${arr.slice(0,5).map(x=>pick(a,x,'',x.number)).join('')}</div></div>`;
-  return `<div class="d-line${s.sectionFloor?' d-section-detail':''}">${back(s.sectionFloor?s.sectionFloor+'º andar':'Unidades')}${badge(u)}</div>
+  return `<div class="d-line${s.sectionFloor?' d-section-detail':''}">${back(s.sectionFloor?s.sectionFloor+'º andar':fromGround?'Voltar ao térreo':'Unidades')}${badge(u)}</div>
     <div class="d-title"><h2>${name(u)}</h2>${s.sectionFloor?'':tool('locate','Localizar na fachada','pin')}</div>
+    ${u.floor?'':entranceLink()}
     <div class="d-attrs">${info('Pavimento',floor(u))}${info('Área',area(u))}${u.floor?info('Final',u.final):''}${info('Vagas',u.parking)}</div>
     <div class="v-choices">${rooms(u,q)}${u.floor>=4&&u.floor<=13?btn('layouts','<span>Comparar</span>','compare','v-compare','aria-label="Comparar plantas"'):''}</div>
     <div class="d-price"><b>${label(a,u,q)}</b>${table(a,u)}</div>
     ${!u.ready?'<p class="d-note">Atualização pendente. Consulte novamente ao conectar.</p>':changed?'<p role="alert" class="d-note">A condição mudou. Confira o valor e a situação atualizados.</p>':''}
     ${u.floor===14?'<p class="d-note">Configuração própria do 14º andar. Planta em validação.</p>':''}
-    <div class="d-actions">${btn('plan','Planta','map')}${btn('view','Vista','eye')}${btn('tour','Tour 360°','tour')}</div>
+    ${u.floor?`<div class="d-actions">${btn('plan','Planta','map')}${btn('view','Vista','eye')}${btn('tour','Tour 360°','tour')}</div>`:planFor(a,u,q)?btn('plan','Ver planta da loja','map'):''}
     ${perspective?btn('interior',`<img src="${perspective.src}" alt=""><span>Ver apartamento em 3D<small>Perspectiva ilustrada · Final ${u.final}</small></span>${icon('expand')}`,null,'d-room-view'):''}
     ${!changed?payment(a,u,q):''}
     ${btn('add',active?'Remover da comparação':'Adicionar à comparação','compare','d-link')}

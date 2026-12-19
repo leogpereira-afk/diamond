@@ -5,6 +5,7 @@ const shapes={
  sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
  leisure:'M3 15q2-2 4.5 0t4.5 0 4.5 0 4.5 0M3 20q2-2 4.5 0t4.5 0 4.5 0 4.5 0M7 13V5a2 2 0 1 1 4 0m3 8V5a2 2 0 1 1 4 0M7 8h7M7 11h7',
  city:'M2 21h20M4 20V9l6-2v13m0-14 9-3v17M14 8h1m-1 4h1m-1 4h1M7 12v1m0 3v1',
+ storefront:'M3 10 5 4h14l2 6M3 10q2 4 4.5 0 2.2 4 4.5 0 2.2 4 4.5 0 2.5 4 4.5 0M4 13v7h16v-7m-10 7v-5h4v5',
  free:'M21 11a9 9 0 1 1-5-7M8 11l4 4 9-10',
  tour:'M8 11a4 4 0 1 1 8 0 4 4 0 1 1-8 0M5 10c-6 2-3 8 7 8 10 0 13-6 7-8m-9 5 3 3-3 3',
  rotate:'M4 11a8 8 0 1 1 2 6M4 5v6h6',
@@ -45,6 +46,7 @@ export function shell(){
       <div class="d-canvas" tabindex="0" role="group" aria-label="Girar com as setas e ampliar com mais. A seleção também está disponível em Unidades."></div>
       <div class="d-wait"></div>
       <div class="d-tag">Perspectiva ilustrada</div>
+      ${btn('ground','Ver térreo','storefront','d-ground-entry','aria-controls="d-commercial-panel"')}
       <button type="button" class="d-showcase" data-act="album" aria-label="Galeria HD do Diamond">
         <img src="./diamond3d/media/hd/thumb/aerea.webp" alt=""><span>Galeria HD</span>${icon('expand')}
       </button>
