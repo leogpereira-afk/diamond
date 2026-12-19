@@ -11,6 +11,9 @@ const rooms = {
 function plan(id, positions) {
   return {
     src: media(id),
+    original: id.endsWith('-1') ? media('plantas-hd/'+id) : null,
+    render: id.endsWith('-1') ? media('plantas-render/'+id.slice(0,2)) : null,
+    publishedId: id.endsWith('-2') ? 'diamond-2q-'+id.slice(0,2) : null,
     points: positions.map(([room, x, y, reference]) => ({
       name: rooms[room], x, y, src: media(reference || id + '-' + room),
       caption: reference?.startsWith('interior-')

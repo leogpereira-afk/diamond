@@ -594,6 +594,7 @@
 
   // ---------- HOME (espelho) ----------
   const filtros = { busca: '', andar: '', status: '' };
+  let plantasEspelho = null;
   // A ficha 3D só transfere a opção comercial para uma simulação nova, na mesma sessão.
   let maquete = null, volta3d = null, carga3d = null;
   const podeVer3d = () => !!STORE.getUser() && (!ehCliente() || cliCfg().predio);
@@ -602,7 +603,7 @@
     return JSON.stringify([u.papel,u.usuario,u.corretorAtivo?.nome,!!u.coordenadorComercial]);
   };
   function atualizarBotoes3d() {
-    for (const btn of $$('.espelho-3d button')) {
+    for (const btn of $$('.espelho-3d button, .lista [data-planta]')) {
       btn.disabled = !!carga3d;
       if (btn.id === carga3d?.origem) btn.setAttribute('aria-busy','true');
       else btn.removeAttribute('aria-busy');
@@ -613,26 +614,38 @@
     maquete?.destroy();
     maquete = null;
   }
-  async function abrir3d(retorno, startVisit = false) {
+  async function abrir3d(retorno, startVisit = false, plantaId = null) {
     if (!podeVer3d() || maquete || carga3d) return;
-    const origem = startVisit || retorno?.origem === 'apresentar-3d' ? 'apresentar-3d' : 'ver-3d';
+    const origem = plantaId ? 'planta-un-'+plantaId : startVisit || retorno?.origem === 'apresentar-3d' ? 'apresentar-3d' : 'ver-3d';
     const carga = {origem}, scope = escopo3d();
+    const listaTop = window.scrollY;
     carga3d = carga;
     atualizarBotoes3d();
     let timer;
     try {
       const {openViewer} = await Promise.race([
-        import('./diamond3d/main.js?v=89'),
+        import('./diamond3d/main.js?v=94'),
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tempo de espera')),10000);})
       ]);
-      if (carga!==carga3d || !podeVer3d() || scope!==escopo3d() || !$('#'+origem)) return;
+      if (carga!==carga3d || !podeVer3d() || scope!==escopo3d() || !document.getElementById(origem)) return;
       maquete = openViewer({
-        startVisit,
+        startVisit, planId:plantaId, planRooms:plantaId ? plantasEspelho.rooms : undefined,
         store:STORE, proposal:window.DiamondProposta, plan:PLANO, base:valorNegociadoTabela,
         defaults:inputsPadrao, fmt, date:fmtData, esc, filters:filtros,
         full:podeSimularCompleto(), client:ehCliente(), showPrices:()=>cliCfg().precos,
         allowed:()=>podeVer3d() && scope===escopo3d(),
-        close:()=>{fechar3d();volta3d=null;vHome();$('#'+origem)?.focus({preventScroll:true});},
+        close:(ultima)=>{
+          if (plantaId && plantasEspelho?.scope===scope) plantasEspelho.ultima=ultima||plantaId;
+          fechar3d();volta3d=null;vHome();
+          const acionador = document.getElementById(origem);
+          if (!plantaId) { acionador?.focus({preventScroll:true}); return; }
+          const destino = [document.getElementById('planta-un-'+ultima), acionador, $('#f-busca')].find(el=>el?.getClientRects().length);
+          window.scrollTo({top:listaTop,behavior:'instant'});
+          destino?.focus({preventScroll:true});
+          const posicao=destino?.getBoundingClientRect();
+          const topo=$('#topo')?.getBoundingClientRect().bottom||0;
+          if (posicao && (posicao.top<topo || posicao.bottom>innerHeight)) destino.scrollIntoView({block:'center',behavior:'instant'});
+        },
         simulate:(id,q,snapshot)=>{
           const u=STORE.unidadePorId(id);
           if (!podeVer3d() || scope!==escopo3d() || ehCliente() || !STORE.disponibilidadeConfirmada() ||
@@ -643,13 +656,13 @@
         }
       },retorno);
     } catch(e) {
-      if (carga===carga3d) toast('A visualização 3D não abriu. A lista continua disponível. Tente de novo.',true);
+      if (carga===carga3d) toast(plantaId ? 'Não foi possível abrir a planta desta unidade. Confira o cadastro ou tente novamente.' : 'A visualização 3D não abriu. A lista continua disponível. Tente de novo.',true);
     } finally {
       clearTimeout(timer);
       if (carga===carga3d) {
         carga3d = null;
         atualizarBotoes3d();
-        if (!maquete && document.activeElement===document.body) $('#'+origem)?.focus({preventScroll:true});
+        if (!maquete && document.activeElement===document.body) document.getElementById(origem)?.focus({preventScroll:true});
       }
     }
   }
@@ -674,10 +687,26 @@
     if (!maquete.allowed()) { fechar3d();volta3d=null;return false; }
     maquete.refresh();return true;
   }
+  function miniaturaEspelho(u,cfg,q,plantas,galeria) {
+    const foto = fotoDe(u,cfg,q);
+    const numero = String(u.unidade).trim(), final = numero.slice(-2);
+    const tipica = plantas && Number(u.andar)>=4 && Number(u.andar)<=13
+      && Math.floor(Number(numero)/100)===Number(u.andar) && /^0[1-8]$/.test(final);
+    if (tipica && (!foto || (q===2 && foto==='diamond-2q-'+final)) && (q===1 || final!=='02')) {
+      return `<span class="lin-foto mini-local"><img loading="lazy" decoding="async" src="plantas/miniaturas/${final}-${q}.jpg" alt=""></span>`;
+    }
+    if (foto) return `<span class="lin-foto" data-fotoid="${esc(foto)}"></span>`;
+    return galeria ? '<span class="lin-foto mini-pendente">Planta em preparação</span>' : '<span class="lin-foto"></span>';
+  }
   function vHome() {
     const cfg = STORE.getCfg() || {};
     const cli = ehCliente(); const cc = cliCfg(); // acesso cliente: espelho só-leitura
-    if (cli) filtros.verVendidas = true; // cliente vê o quadro completo: disponíveis, reservadas E vendidas
+    const scope = escopo3d(), verPlantas = podeVer3d();
+    if (plantasEspelho?.scope !== scope) {
+      plantasEspelho = {scope, galeria:false, q:1, rooms:Object.create(null)};
+      filtros.verVendidas = cli;
+    }
+    const galeria = verPlantas && plantasEspelho.galeria;
     const uns = STORE.getUnidades().slice().sort((a, b) => String(a.unidade).padStart(5, '0') < String(b.unidade).padStart(5, '0') ? -1 : 1);
     const disp = uns.filter((u) => u.status === 'Disponível');
     const res = uns.filter((u) => u.status === 'Reservado');
@@ -687,7 +716,7 @@
 
     const vend = uns.filter((u) => u.status === 'Vendido');
     const lista = uns.filter((u) =>
-      (filtros.andar === '' || String(u.andar) === filtros.andar)
+      (!galeria || Number(u.andar)>0) && (filtros.andar === '' || String(u.andar) === filtros.andar)
       && (!filtros.status || u.status === filtros.status)
       // vendidas ficam fora por padrão: são 1/4 da lista e não há o que fazer com elas
       && (filtros.verVendidas || filtros.status === 'Vendido' || u.status !== 'Vendido'));
@@ -697,7 +726,7 @@
     const chip = (label, arr, soma, status, cls) =>
       `<button class="chip ${cls} ${filtros.status === status ? 'on' : ''}" data-status="${status}">
         ${uiIcon(status==='Disponível'?'key':status==='Reservado'?'calendar':'building')}<span>${label}: <b>${arr.length}</b></span>${podeSimularCompleto() && soma > 0 ? ' · ' + fmt(soma) : ''}</button>`;
-    const entradas3d = podeVer3d() ? `
+    const entradas3d = verPlantas ? `
       <div class="espelho-3d" role="group" aria-label="Visita 3D">
         <button type="button" id="ver-3d" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 5l10 5.3"/></svg>Ver em 3D
@@ -724,35 +753,70 @@
         ${!cli || cc.predio ? '<button class="chip chip-predio" id="chip-predio">◆ Apresentação Diamond</button>' : ''}
       </div>
       <div class="filtros">
-        <input id="f-busca" placeholder="buscar unidade…" value="${esc(filtros.busca)}">
-        <select id="f-andar"><option value="">Todos os andares</option>
+        <input id="f-busca" type="search" aria-label="Buscar unidade" placeholder="Buscar unidade…" value="${esc(filtros.busca)}">
+        <select id="f-andar" aria-label="Andar"><option value="">Todos os andares</option>
           ${andares.map((a) => `<option value="${a}" ${String(a) === filtros.andar ? 'selected' : ''}>${a === 0 ? 'Térreo' : a + 'º andar'}</option>`).join('')}</select>
-        <select id="f-status"><option value="">Todos os status</option>
+        <select id="f-status" aria-label="Situação da unidade"><option value="">Todos os status</option>
           ${[['Disponível', 'Disponíveis'], ['Reservado', 'Reservadas'], ['Vendido', 'Vendidas']].map(([v, lab]) => `<option value="${v}" ${filtros.status === v ? 'selected' : ''}>${lab}</option>`).join('')}</select>
       </div>
-      <div class="lista">
-        ${lista.map((u) => {
+      ${verPlantas ? `<div class="espelho-modos"><div class="modos-grupo" role="group" aria-label="Visualização das unidades">
+        <button type="button" id="modo-lista" aria-pressed="${!galeria}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.5M3 10h.5M3 15h.5"/></svg>Lista</button>
+        <button type="button" id="modo-plantas" aria-pressed="${galeria}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h5v5H3zm9 0h5v5h-5zM3 12h5v5H3zm9 0h5v5h-5z"/></svg>Galeria de plantas</button></div>
+        ${galeria ? `<div class="modos-grupo" role="group" aria-label="Quartos nas miniaturas">${[1,2].map(q=>`<button type="button" id="modo-quartos-${q}" data-quartos="${q}" aria-pressed="${plantasEspelho.q===q}">${q} ${q===1?'quarto':'quartos'}</button>`).join('')}</div>` : ''}</div>` : ''}
+      <div class="lista${galeria?' galeria-plantas':''}">
+        ${lista.map((u,i) => {
           const vt = valorNegociadoTabela(u, cfg); // preço EFETIVO (aplica desconto da unidade)
           const temDesc = (u.desconto || 0) > 0;
           const restrito = u.status === 'Reservado' && !STORE.podeVerPainel();
           const pedida = resPend[u.id]; // pedido de reserva pendente → todos veem (evita 2 corretores no mesmo apto)
-          const clicavel = !cli && (u.status === 'Disponível' || podeSimularCompleto()); // corretor não abre vendido/reservado; cliente não abre nada
-          return `<${clicavel ? 'a' : 'div'} class="lin ${u.status === 'Vendido' ? 'vendido' : u.status === 'Reservado' ? 'reservado' : ''} ${clicavel ? '' : 'lin-travada'}" data-un="${esc(String(u.unidade))}" ${clicavel ? `href="#/sim/${encodeURIComponent(u.id)}"` : ''}>
-            <span class="lin-foto" data-fotoid="${fotoDe(u, cfg)}"></span>
+          const clicavel = !cli && (u.status === 'Disponível' || podeSimularCompleto());
+          const abrirPlanta = verPlantas && Number(u.andar)>0;
+          const numero = esc(String(u.unidade)), andar = esc(String(u.andar));
+          const ultima = plantasEspelho.ultima===String(u.id);
+          const atributos = `id="planta-un-${esc(u.id)}" data-planta="${esc(u.id)}" aria-label="Ver planta da unidade ${numero}" aria-haspopup="dialog"${ultima?' aria-description="Última planta vista"':''}`;
+          const quartosMini = galeria ? plantasEspelho.q : plantasEspelho.rooms[u.id] || 1;
+          const mini = miniaturaEspelho(u,cfg,quartosMini,abrirPlanta,galeria);
+          const situacao = pedida && u.status === 'Disponível' ? `<span class="badge b-pedida" title="${esc(cli ? 'Reserva solicitada — aguardando confirmação' : pedida.deOutraEmpresa ? 'Outra imobiliária pediu a reserva desta unidade — aguardando a Domo confirmar' : 'Reserva solicitada por ' + (pedida.corretor || '') + ' — aguardando a Domo confirmar')}">⏳ reserva pedida</span>` : `<span class="badge ${u.status === 'Disponível' ? 'b-ok' : u.status === 'Vendido' ? 'b-red' : 'b-warn'}">${esc(u.status)}</span>`;
+          if (galeria) {
+            const cabecalho = !i || lista[i-1].andar!==u.andar
+              ? `<h2 class="grupo-andar" data-andar="${andar}"><span>${andar}º andar</span><small></small></h2>` : '';
+            return `${cabecalho}<article class="espelho-item planta-card${ultima?' planta-atual':''}" data-un="${numero}" data-andar="${andar}">
+              <button type="button" class="planta-abrir" ${atributos}>
+                <span class="planta-capa">${mini}${ultima?'<span class="planta-ultima">Última vista</span>':''}<span class="planta-ampliar" aria-hidden="true">↗</span></span>
+                <strong>Unidade ${numero}</strong><span class="planta-meta">Final ${numero.slice(-2)}${u.area?' · '+u.area.toLocaleString('pt-BR',{minimumFractionDigits:2})+' m²':''}</span>
+              </button><div class="planta-rodape">${situacao}${clicavel?`<a href="#/sim/${encodeURIComponent(u.id)}" aria-label="Ficha da unidade ${numero}">Ficha <span aria-hidden="true">→</span></a>`:''}</div></article>`;
+          }
+          return `<div class="espelho-item" data-un="${numero}"><${clicavel ? 'a' : 'div'} class="lin ${u.status === 'Vendido' ? 'vendido' : u.status === 'Reservado' ? 'reservado' : ''} ${clicavel ? '' : 'lin-travada'}" data-un="${numero}" ${clicavel ? `href="#/sim/${encodeURIComponent(u.id)}"` : ''}>
+            ${mini}
             <span class="lin-un">${esc(u.unidade)}</span>
             <span class="lin-info">${u.andar === 0 ? 'Térreo' : u.andar + 'º andar'} · ${u.area ? u.area.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ' m²' : '—'}</span>
             <span class="lin-preco">${restrito ? '<span class="sem-preco">Valor restrito</span>' : cli
               ? (u.status !== 'Disponível' ? '' /* cliente: sem valor em vendido/reservado */
                   : (cc.precos && u.precoBase ? fmt(vt) + (u.area ? '<small>' + fmt(vt / u.area) + '/m²</small>' : '') : '<span class="sem-preco">consultar</span>'))
               : (u.precoBase ? (temDesc ? '<s class="preco-de">' + fmt(valorTabela(u, cfg)) + '</s> ' : '') + fmt(vt) + (temDesc ? ' <span class="preco-desc">−' + pct(u.desconto) + '</span>' : '') : (u.status === 'Disponível' ? '<span class="sem-preco">consultar</span>' : '')) + (u.precoBase && u.area ? '<small>' + fmt(vt / u.area) + '/m²</small>' : '')}</span>
-            ${pedida && u.status === 'Disponível' ? `<span class="badge b-pedida" title="${esc(cli ? 'Reserva solicitada — aguardando confirmação' : pedida.deOutraEmpresa ? 'Outra imobiliária pediu a reserva desta unidade — aguardando a Domo confirmar' : 'Reserva solicitada por ' + (pedida.corretor || '') + ' — aguardando a Domo confirmar')}">⏳ reserva pedida</span>` : `<span class="badge ${u.status === 'Disponível' ? 'b-ok' : u.status === 'Vendido' ? 'b-red' : 'b-warn'}">${u.status}</span>`}
-          </${clicavel ? 'a' : 'div'}>`;
+            ${situacao}
+          </${clicavel ? 'a' : 'div'}>${abrirPlanta ? `<button type="button" class="lin-planta" ${atributos}><span>Ver planta</span></button>` : ''}</div>`;
         }).join('')}
         ${vend.length && !filtros.status ? `<button class="ver-vendidas" id="ver-vend">${filtros.verVendidas ? '− ocultar as ' + vend.length + ' vendidas' : '+ ver as ' + vend.length + ' vendidas'}</button>` : ''}
       </div>`;
     const b3d = $('#ver-3d'), apresentar3d = $('#apresentar-3d');
     if (b3d) b3d.onclick = () => abrir3d();
     if (apresentar3d) apresentar3d.onclick = () => abrir3d(undefined,true);
+    const modos = $('.espelho-modos');
+    if (modos) modos.onclick = e => {
+      const b=e.target.closest('button');
+      if (!b || b.getAttribute('aria-pressed')==='true') return;
+      if (b.dataset.quartos) plantasEspelho.q=Number(b.dataset.quartos);
+      else plantasEspelho.galeria=b.id==='modo-plantas';
+      vHome();document.getElementById(b.id)?.focus({preventScroll:true});
+    };
+    $('.lista').onclick = (e) => {
+      const planta = e.target.closest('[data-planta]') || e.target.closest('.lin-travada')?.parentElement.querySelector('.lin-planta');
+      if (planta && !planta.disabled) {
+        if (galeria) plantasEspelho.rooms[planta.dataset.planta]=plantasEspelho.q;
+        abrir3d(undefined,false,planta.dataset.planta);
+      }
+    };
     if (carga3d) atualizarBotoes3d();
     if (volta3d) {
       const back=volta3d;volta3d=null;
@@ -765,8 +829,8 @@
     });
     // estado-vazio ÚNICO (evita empilhar 2 mensagens): considera nº de cards, quantos estão visíveis e os filtros ativos
     const atualizaVazio = () => {
-      const cards = $$('.lista .lin');
-      const visiveis = cards.filter((el) => el.style.display !== 'none').length;
+      const cards = $$('.lista .espelho-item');
+      const visiveis = cards.filter((el) => !el.hidden).length;
       const q = (filtros.busca || '').trim();
       let msg = '';
       if (!cards.length) msg = (filtros.andar || filtros.status || q) ? 'Nenhuma unidade com esse filtro.' : (uns.length ? 'Nenhuma unidade para mostrar.' : 'Carregando as unidades…');
@@ -778,13 +842,22 @@
     // busca por unidade: filtra os cards no cliente (sem vHome → sem reconstruir o DOM, recarregar fotos nem chamar pullReservas a cada tecla)
     const aplicarBusca = () => {
       const q = filtros.busca.trim().toUpperCase();
-      $$('.lista .lin').forEach((el) => { el.style.display = (!q || (el.dataset.un || '').toUpperCase().includes(q)) ? '' : 'none'; });
+      const contagem=new Map();
+      $$('.lista .espelho-item').forEach((el) => {
+        el.hidden = !!q && !el.dataset.un.toUpperCase().includes(q);
+        if (galeria && !el.hidden) contagem.set(el.dataset.andar,(contagem.get(el.dataset.andar)||0)+1);
+      });
+      $$('.lista .grupo-andar').forEach(titulo=>{
+        const n=contagem.get(titulo.dataset.andar)||0;
+        titulo.hidden = !n;
+        titulo.querySelector('small').textContent=n===1?'1 unidade':n+' unidades';
+      });
       atualizaVazio();
     };
     $('#f-busca').oninput = (e) => { filtros.busca = e.target.value; aplicarBusca(); };
     aplicarBusca();
-    $('#f-andar').onchange = (e) => { filtros.andar = e.target.value; vHome(); };
-    $('#f-status').onchange = (e) => { filtros.status = e.target.value; vHome(); };
+    $('#f-andar').onchange = (e) => { filtros.andar = e.target.value; vHome(); $('#f-andar').focus({preventScroll:true}); };
+    $('#f-status').onchange = (e) => { filtros.status = e.target.value; vHome(); $('#f-status').focus({preventScroll:true}); };
     { const bt = $('#baixar-tabela'); if (bt) bt.onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'gerando…';
       try { const { doc, nome } = await gerarTabelaPDF(cfg, uns); doc.save(nome); } catch (err) { toast('Erro ao gerar: ' + err.message, true); }

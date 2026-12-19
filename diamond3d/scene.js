@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js'
-import {architecture,manifest} from './architecture.js'
+import {architecture,manifest,L4,H} from './architecture.js'
 import {finishes} from './finishes.js'
+import {createSection} from './section.js'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
@@ -58,10 +59,26 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     batches.get(kind).push({x,y,z,w,h,d,color,number,rot})
   }
   architecture(box,cells)
+  // A paisagem compartilha materiais com a torre; só as instâncias do edifício
+  // participam do corte. O índice original continua válido no raycast da fachada.
+  const buildingCounts=new Map([...batches].map(([kind,rows])=>[kind,rows.length]))
+  const cutContext={value:0},contextTone={value:new T.Color()}
   landscape(box)
   for(const [kind,rows] of batches){
     const material=surface(kind)
     finish.apply(material,kind)
+    if(['ground','garden','blocks','city','horizon','leaf','round','palm'].includes(kind)){
+      const setup=material.onBeforeCompile
+      material.customProgramCacheKey=()=>kind+'-section-context'
+      material.onBeforeCompile=shader=>{
+        setup.call(material,shader)
+        shader.uniforms.cutContext=cutContext
+        shader.uniforms.contextTone=contextTone
+        shader.fragmentShader='uniform float cutContext; uniform vec3 contextTone;\n'+shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          'outgoingLight=mix(outgoingLight,contextTone,.69*cutContext);\n#include <opaque_fragment>')
+      }
+    }
     const mesh=new T.InstancedMesh(parts[kind]||cube,material,rows.length)
     mesh.name=kind
     mesh.castShadow=!['ground','window','rail','water','horizon','accent','blocks'].includes(kind)
@@ -92,9 +109,112 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   }
   world.add(outline)
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
-  let state={units:[],night:false,available:false,selected:null,surroundings:false,sun:null,spin:false}
+  let state={units:[],night:false,available:false,selected:null,surroundings:false,sun:null,spin:false,sectionFloor:null}
   let byNumber=new Map(), byId=new Map(), frame=0, paused=false, disposed=false, stopped=false
   let motion=null, w=0,h=0,cam,home=true,framed=true,previous=0,quality=1,slow=0, inset=0
+  let section=null,departingSection=null,exterior=null,sectionFramed=false,cutMotion=null,cutHeight=51
+  function sectionView(){
+    const landscape=w/h>1.17
+    const base=landscape?94:176,elevation=landscape?65:72
+    const azimuth=Math.cos((cam.azimuth-base)*rad)>=0?base:base+180
+    const out=direction(azimuth,elevation)
+    const right=vector(0,1,0).cross(out).normalize(),up=out.clone().cross(right)
+    const slope=Math.tan(camera.fov*rad/2)
+    const roomX=clamp(1-(w<550?94:125)/w,.68,.90)
+    const roomY=clamp(1-(h<440?88:100)/h,.58,.88)
+    let distance=0
+    for(const x of [-6,6])for(const z of [-22.6,22.6])for(const y of [0,1.6]){
+      const p=vector(x,y,z)
+      distance=Math.max(distance,p.dot(out)+Math.max(Math.abs(p.dot(right))/(slope*camera.aspect*roomX),Math.abs(p.dot(up))/(slope*roomY)))
+    }
+    return {x:0,y:section.group.position.y,z:.48,azimuth,elevation,distance}
+  }
+  function cutBuilding(height){
+    for(const [kind,count] of buildingCounts){
+      const mesh=groups.get(kind),rows=batches.get(kind)
+      let first=count,last=-1
+      for(let i=0;i<count;i++){
+        const {x,y,z,w,h,d,rot}=rows[i]
+        const bottom=y-h/2,visibleHeight=clamp(height-bottom,0,h)
+        if(visibleHeight===clamp(cutHeight-bottom,0,h))continue
+        first=Math.min(first,i)
+        last=i
+        scratch.position.set(x,bottom+visibleHeight/2,z)
+        // Não degenerar a matriz normal das instâncias removidas.
+        if(!visibleHeight)scratch.position.y=-1000
+        scratch.scale.set(w,visibleHeight||h,d)
+        scratch.rotation.set(0,rot,0)
+        scratch.updateMatrix()
+        mesh.setMatrixAt(i,scratch.matrix)
+      }
+      if(last>=first){
+        mesh.instanceMatrix.addUpdateRange(first*16,(last-first+1)*16)
+        mesh.instanceMatrix.needsUpdate=true
+      }
+    }
+    cutHeight=height
+    if(section){
+      const above=height-section.group.position.y
+      section.group.visible=above>=-.035&&above<1.35
+    }
+    if(departingSection&&height>departingSection.group.position.y+1.35){
+      departingSection.destroy()
+      departingSection=null
+    }
+    gl.shadowMap.needsUpdate=true
+  }
+  function cutTo(to,duration){
+    cutMotion=null
+    const tone=section?1:0
+    if(reduced.matches||paused||Math.abs(cutHeight-to)<.05){
+      cutContext.value=tone
+      cutBuilding(to)
+      return
+    }
+    if(section)section.group.visible=Math.abs(cutHeight-section.group.position.y)<.04
+    cutMotion={from:cutHeight,to,fromTone:cutContext.value,tone,start:performance.now(),duration}
+  }
+  function switchSection(floor){
+    const previousCut=section && {
+      height:section.group.position.y,
+      camera:{...(motion?.to||cam)},
+      framed:sectionFramed
+    }
+    departingSection?.destroy()
+    departingSection=null
+    if(floor===null&&section?.group.visible)departingSection=section
+    else section?.destroy()
+    section=null
+    sectionFramed=false
+    if(floor!==null){
+      if(!exterior)exterior=motion?.restore||{camera:{...cam},home,framed}
+      const cut=L4+(floor-4)*H+.12
+      section=createSection(floor,cut+.016)
+      world.add(section.group)
+      section.sync(byNumber,state)
+      outline.visible=false
+      const duration=previousCut?clamp(340+Math.abs(cut-cutHeight)*10,370,680):790
+      cutTo(cut,duration)
+      if(previousCut){
+        const target=previousCut.camera
+        target.y+=section.group.position.y-previousCut.height
+        fly(target,false,duration)
+        sectionFramed=previousCut.framed
+      }else{
+        fly(sectionView(),false,850,undefined,'enter')
+        sectionFramed=true
+      }
+    }else{
+      outline.visible=true
+      cutTo(51,660)
+      if(exterior){
+        const saved=exterior
+        exterior=null
+        fly(saved.camera,false,730,()=>{home=saved.home;framed=saved.framed},'leave')
+        if(motion)motion.restore=saved
+      }
+    }
+  }
   function fit(az=camera.aspect<.8?197:205,el=5.15){
     // Reserva o espaço dos controles fixos acima e abaixo da maquete.
     const y=h<435?20.8:22.15,z=-4*Math.cos(az*rad)
@@ -120,7 +240,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     const controls=container.parentElement?.querySelector('.d-camera')
     inset=controls&&w<520&&h<440 ? Math.min(w*.11,controls.offsetWidth*.43) : 0
     camera.updateProjectionMatrix()
-    if(!cam||home){cam=fit();motion=null}
+    if(section&&sectionFramed&&!motion)cam=sectionView()
+    else if(!cam||home){cam=fit();motion=null}
     else if(framed&&!motion)cam=fit(cam.azimuth,cam.elevation)
     request()
   }
@@ -133,21 +254,38 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     try{
       const dt=previous?t-previous:0
       previous=t
+      if(cutMotion){
+        const {start,duration,from,to,fromTone,tone}=cutMotion
+        const k=clamp((t-start)/duration,0,1)
+        const p=T.MathUtils.smootherstep(k,0,1)
+        cutContext.value=T.MathUtils.lerp(fromTone,tone,p)
+        const level=T.MathUtils.lerp(from,to,p)
+        if(k===1){cutBuilding(to);cutMotion=null}
+        else if(Math.abs(level-cutHeight)>=.06)cutBuilding(level)
+      }
       if(motion){
-        const k=clamp((t-motion.start)/motion.duration,0,1),p=k*k*(3-2*k)
-        for(const field of Object.keys(cam))cam[field]=T.MathUtils.lerp(motion.from[field],motion.to[field],p)
-        if(k>=1)motion=null
+        const k=clamp((t-motion.start)/motion.duration,0,1),p=T.MathUtils.smootherstep(k,0,1)
+        const {from,to,stage}=motion
+        for(const field of Object.keys(cam))cam[field]=T.MathUtils.lerp(from[field],to[field],p)
+        cam.distance=from.distance*Math.pow(to.distance/from.distance,p)
+        if(stage==='enter'||stage==='leave'){
+          const tilt=stage==='enter'?T.MathUtils.smootherstep(k,0,.84):T.MathUtils.smootherstep(k,.16,1)
+          cam.elevation=T.MathUtils.lerp(from.elevation,to.elevation,tilt)
+        }
+        if(k>=1){const finishMotion=motion.done;cam={...to};motion=null;finishMotion?.()}
       }else if(state.spin&&!stopped){
-        cam.azimuth=(cam.azimuth+Math.min(dt,60)*.009)%360
+        orbit(Math.min(dt,60)*.009)
       }
       if(framed&&!motion)cam=fit(cam.azimuth,cam.elevation)
       const {x,y,z,azimuth,elevation,distance}=cam
       // Desloca o ponto visado ao abrir a ficha em telas pequenas, liberando o canto dos botões.
-      if(inset&&state.selected&&distance<75)camera.setViewOffset(w,h,inset,0,w,h)
+      if(section&&inset)camera.setViewOffset(w,h,inset*.65,0,w,h)
+      else if(inset&&state.selected&&!section&&distance<75)camera.setViewOffset(w,h,inset,0,w,h)
       else if(camera.view?.enabled)camera.clearViewOffset()
       const target=vector(x,y,z)
       camera.position.copy(direction(azimuth,elevation)).multiplyScalar(distance).add(target)
       camera.lookAt(target)
+      section?.scaleLabels(2*distance*Math.tan(camera.fov*rad/2)/h)
       world.fog.near=Math.max(48,distance+6)
       world.fog.far=world.fog.near+136
       const roofOpen=y>39&&elevation>34
@@ -155,7 +293,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       if(canopy.visible===roofOpen){canopy.visible=!roofOpen;gl.shadowMap.needsUpdate=true}
       gl.render(world,camera)
       onMove?.({...cam},{spin:state.spin&&!stopped})
-      if(motion||(state.spin&&!stopped)){
+      if(motion||cutMotion||(state.spin&&!stopped)){
         if(dt>40&&dt<250&&quality>.65&&++slow>=12){
           quality*=.8
           slow=0
@@ -199,6 +337,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       m.position.set(x,y,z)
       m.scale.set(w+.21,h+.018,d+.21)
     })
+    section?.sync(byNumber,state)
   }
   function light(){
     const n=state.night,s=state.sun||{azimuth:200,altitude:31}
@@ -211,6 +350,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     sky.color.setHex(n?0x7391ca:0xdcedff)
     sky.groundColor.setHex(n?0x61546d:0xbdb5b4)
     world.fog.color.setHex(n?0x232f44:0xb4c4cf)
+    contextTone.value.setHex(n?0x344459:0xd3d6d0)
     canvas.style.background=n?'linear-gradient(#071321,#1b2d43 24%,#1b2d43)':'linear-gradient(#99bad6,#e6eff3 27%,#e6eff3)'
     const city=groups.get('city')
     // Mantém os volumes como oclusores solares mesmo quando ocultos.
@@ -224,6 +364,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     if(disposed)return
     const prev=state
     state={...state,...patch}
+    const floor=state.sectionFloor
+    state.sectionFloor=Number.isInteger(floor)&&floor>=4&&floor<=14?floor:null
     if(state.units!==prev.units){
       byId=new Map(state.units.map(u=>[u.id,u]))
       byNumber=new Map(state.units.map(u=>[u.number,u]))
@@ -234,10 +376,10 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
         home=false
         motion=null
         if(reduced.matches)stop()
-        else orbit()
       }
     }
     if(prev.night!==state.night||prev.surroundings!==state.surroundings||prev.sun!==state.sun)light()
+    if(prev.sectionFloor!==state.sectionFloor)switchSection(state.sectionFloor)
     if(prev.units!==state.units||prev.night!==state.night||prev.available!==state.available||prev.selected!==state.selected)updateColors()
     request()
   }
@@ -246,24 +388,32 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     home=false
     if(state.spin&&!stopped){state.spin=false;stopped=true;onSpinChange?.(false)}
   }
-  function fly(to,instant=false){
+  function fly(to,instant=false,duration=440,done,stage){
     stop()
     framed=false
+    sectionFramed=false
     const end={...cam}
     for(const k of Object.keys(cam))if(Number.isFinite(to?.[k]))end[k]=to[k]
     end.elevation=clamp(end.elevation,1,86)
-    end.distance=clamp(end.distance,7,250)
+    end.distance=clamp(end.distance,section?6:7,250)
     const turn=T.MathUtils.euclideanModulo(end.azimuth-cam.azimuth+180,360)-180
-    if(instant||reduced.matches||paused)cam=end
+    if(instant||reduced.matches||paused){cam=end;done?.()}
     else{
       cam.azimuth=end.azimuth-turn
-      motion={from:{...cam},to:end,start:performance.now(),duration:440}
+      motion={from:{...cam},to:end,start:performance.now(),duration,done,stage}
     }
     request()
   }
   function focus(id){
     if(container.clientWidth!==w||container.clientHeight!==h)resize()
     const c=cells.get(byId.get(id)?.number),portrait=Math.max(1,1/camera.aspect)
+    if(section){
+      if(c?.floor!==state.sectionFloor)return false
+      const pose=motion?.to||cam
+      fly({...pose,x:c.s*2.45,y:section.group.position.y,z:c.mid,
+        distance:Math.min(pose.distance,Math.max(27,32/camera.aspect))},false,450)
+      return true
+    }
     if(id==='pool')fly({azimuth:98,elevation:74,distance:31*portrait,x:2.12,y:42.43,z:-1.88})
     else if(id==='sun')fly({azimuth:223,elevation:46,distance:Math.max(134,fit().distance*1.3),x:0,y:12,z:0})
     else if(c){
@@ -274,29 +424,46 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     }else return false
     return true
   }
-  function zoom(factor){
-    stop()
-    framed=false
-    if(Number.isFinite(factor)&&factor>0)cam.distance=clamp(cam.distance/factor,cam.y>40||Math.abs(cam.x)>3||cam.z>21?8:32,245)
-    request()
-  }
-  // Ao girar uma vista de detalhe, recentra o raio para não atravessar a torre.
-  function orbit(){
-    if(cam.y>=40 && cam.elevation>34)return
-    if(cam.x||Math.abs(cam.z)>8){
-      const aim=direction(cam.azimuth,cam.elevation).multiplyScalar(cam.distance)
-      aim.x+=cam.x
-      aim.z+=cam.z
-      cam.azimuth=T.MathUtils.euclideanModulo(Math.atan2(aim.x,-aim.z)/rad,360)
-      cam.elevation=Math.atan2(aim.y,Math.hypot(aim.x,aim.z))/rad
-      cam.distance=Math.max(33,aim.length())
-      cam.x=cam.z=0
+  function zoom(factor,point,instant=false){
+    if(!Number.isFinite(factor)||factor<=0)return
+    const base=motion?.stage==='zoom'&&!instant?motion.to.distance:cam.distance
+    const minimum=section?6:cam.y>40||Math.abs(cam.x)>3||cam.z>21?8:Math.min(32,cam.distance)
+    const to={distance:clamp(base/factor,minimum,245)}
+    if(section&&point){
+      pointRay(point.x,point.y)
+      const floorPlane=new T.Plane(vector(0,1,0),-section.group.position.y)
+      const aim=ray.ray.intersectPlane(floorPlane,vector())
+      if(aim){
+        const amount=1-to.distance/cam.distance
+        to.x=clamp(cam.x+(aim.x-cam.x)*amount,-6,6)
+        to.z=clamp(cam.z+(aim.z-cam.z)*amount,-22,22)
+      }
     }
+    fly(to,instant,135,undefined,'zoom')
+  }
+  function orbit(delta){
+    cam.azimuth=T.MathUtils.euclideanModulo(cam.azimuth+delta,360)
+    if(section){sectionFramed=false;return}
+    // A câmera e o alvo giram juntos para preservar a distância ao edifício
+    // e a posição do detalhe na tela desde o primeiro movimento.
+    if(framed||(cam.y>=40&&cam.elevation>34))return
+    const {x,z}=cam,angle=delta*rad
+    cam.x=x*Math.cos(angle)-z*Math.sin(angle)
+    cam.z=z*Math.cos(angle)+x*Math.sin(angle)
   }
   const ray=new T.Raycaster()
-  function pick(e){
+  function pointRay(x,y){
     const bounds=canvas.getBoundingClientRect()
-    ray.setFromCamera(new T.Vector2((e.clientX-bounds.left)*2/bounds.width-1,1-(e.clientY-bounds.top)*2/bounds.height),camera)
+    ray.setFromCamera(new T.Vector2((x-bounds.left)*2/bounds.width-1,1-(y-bounds.top)*2/bounds.height),camera)
+  }
+  function pick(e){
+    if(cutMotion)return
+    pointRay(e.clientX,e.clientY)
+    if(section){
+      const unit=byNumber.get(section.pick(ray))
+      if(unit&&unit.floor===state.sectionFloor&&unit.match!==false&&(!state.available||unit.status==='Disponível'))onPick?.(unit.id)
+      return
+    }
     const hits=ray.intersectObjects([...groups.values()].filter(m=>m.visible&&m.material.colorWrite),false)
     if(!hits.length)return
     const hit=hits[0]
@@ -321,7 +488,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   const gap=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
   listen(canvas,'pointerdown',e=>{
     if(e.button!==0)return
-    stop()
+    if(state.spin)stop()
     canvas.setPointerCapture(e.pointerId)
     canvas.style.cursor='grabbing'
     origin={x:e.clientX,y:e.clientY}
@@ -334,16 +501,19 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     if(!old)return
     const curr={x:e.clientX,y:e.clientY}
     if(!drag&&Math.hypot(curr.x-origin.x,curr.y-origin.y)<6)return
+    stop()
     drag=true
     pointers.set(e.pointerId,curr)
     if(pointers.size>1){
       const next=gap()
-      if(next>8&&span>8)zoom(next/span)
+      if(next>8&&span>8){
+        const [a,b]=pointers.values()
+        zoom(next/span,{x:(a.x+b.x)/2,y:(a.y+b.y)/2},true)
+      }
       span=next
     }else{
-      orbit()
-      cam.azimuth+=(curr.x-old.x)*.34
-      cam.elevation=clamp(cam.elevation+(curr.y-old.y)*.19,1,85)
+      orbit((curr.x-old.x)*.34)
+      cam.elevation=clamp(cam.elevation+(curr.y-old.y)*.19,section?30:1,85)
       request()
     }
   })
@@ -355,7 +525,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     }
   }
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,evt,end)
-  listen(canvas,'wheel',e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-250,250)*.0018))})
+  listen(canvas,'wheel',e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-250,250)*.0018),{x:e.clientX,y:e.clientY})})
   listen(canvas,'keydown',e=>{
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-','Home'].includes(e.key))return
     stop()
@@ -364,13 +534,17 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
     if(e.key==='Home')reset()
     else if(e.key==='+'||e.key==='-')zoom(e.key==='+'?1.18:1/1.18)
     else{
-      orbit()
-      cam.azimuth+=(e.key==='ArrowRight'?10:e.key==='ArrowLeft'?-10:0)
-      cam.elevation=clamp(cam.elevation+(e.key==='ArrowUp'?5:e.key==='ArrowDown'?-5:0),1,85)
+      orbit(e.key==='ArrowRight'?10:e.key==='ArrowLeft'?-10:0)
+      cam.elevation=clamp(cam.elevation+(e.key==='ArrowUp'?5:e.key==='ArrowDown'?-5:0),section?30:1,85)
       request()
     }
   })
-  listen(reduced,'change',()=>{if(reduced.matches)stop()})
+  listen(reduced,'change',()=>{
+    if(!reduced.matches)return
+    if(cutMotion){cutContext.value=cutMotion.tone;cutBuilding(cutMotion.to);cutMotion=null}
+    if(motion){const {to,done}=motion;stop();cam={...to};done?.()}else stop()
+    request()
+  })
   listen(document,'visibilitychange',request)
   listen(canvas,'webglcontextlost',e=>{
     e.preventDefault()
@@ -382,9 +556,12 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
   resize()
   updateColors()
   light()
-  function reset(){fly(fit());home=framed=true}
+  function reset(){
+    if(section){fly(sectionView());sectionFramed=true}
+    else{fly(fit());home=framed=true}
+  }
   return {
-    set,focus,zoom,reset,getCamera:()=>({...cam}),setCamera:value=>fly(value,true),
+    set,focus,zoom,reset,getCamera:()=>({...cam}),setCamera:(value,animate=false)=>fly(value,!animate),
     pause(value){paused=!!value;if(!paused)request()},
     destroy(){
       if(disposed)return
@@ -392,6 +569,8 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       cancelAnimationFrame(frame)
       events.abort()
       observer.disconnect()
+      section?.destroy()
+      departingSection?.destroy()
       for(const m of groups.values()){
         m.dispose()
         m.material.map?.dispose()

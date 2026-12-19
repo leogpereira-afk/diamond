@@ -12,7 +12,8 @@ dest = Path(sys.argv[1]) if len(sys.argv)>1 else project.parent/'evidencias'/'ma
 dest.mkdir(exist_ok=True,parents=True)
 shots=dest/'fotos'
 shots.mkdir(exist_ok=True)
-modules=['scene.js','architecture.js','finishes.js','vendor/three.module.min.js','vendor/three.core.min.js']
+modules=['scene.js','architecture.js','finishes.js','section.js','section-plans.js','section-materials.js',
+         'vendor/three.module.min.js','vendor/three.core.min.js']
 base='http://127.0.0.1/'
 traffic=[]
 errors=[]
@@ -119,7 +120,27 @@ with sync_playwright() as playwright:
         for stage,spread in [('touchStart',40),('touchMove',110),('touchEnd',0)]:
             cdp.send('Input.dispatchTouchEvent',dict(type=stage,touchPoints=[dict(x=270+i*spread,y=150,id=i+1) for i in [-1,1]] if spread else []))
         assert page.evaluate('picks.length')==0
-        assert page.evaluate('view.getCamera().distance')<before['distance']
+        exterior=page.evaluate('view.getCamera()')
+        assert exterior['distance']<before['distance']
+        # A pinça externa não entra no pavimento. O corte explícito aceita foco
+        # somente no seu andar e devolve ao enquadramento que o usuário criou.
+        page.evaluate("view.set({sectionFloor:8})")
+        assert page.evaluate("view.focus('u-803') && !view.focus('u-403')")
+        page.evaluate("view.setCamera({azimuth:121,elevation:68,x:1.3,z:-2.4});view.zoom(1.6)")
+        cut_camera=page.evaluate('view.getCamera()')
+        page.evaluate("view.set({sectionFloor:14})")
+        roof_camera=page.evaluate('view.getCamera()')
+        for field in ['azimuth','elevation','distance','x','z']:
+            assert abs(roof_camera[field]-cut_camera[field])<.0001, field
+        assert abs(roof_camera['y']-cut_camera['y']-6*3.06)<.0001
+        assert page.evaluate("view.focus('u-1401')")
+        left=page.evaluate('view.getCamera()')
+        assert page.evaluate("view.focus('u-1402') && !view.focus('u-803')")
+        right=page.evaluate('view.getCamera()')
+        assert (left['x'],left['z'])!=(right['x'],right['z'])
+        assert left['azimuth']==right['azimuth']==roof_camera['azimuth']
+        page.evaluate("view.set({sectionFloor:null})")
+        assert page.evaluate('view.getCamera()')==exterior
         # Toque interrompe a órbita e o próximo comando explícito deve retomá-la.
         page.emulate_media(reduced_motion='no-preference')
         page.evaluate('view.set({spin:true})')
@@ -162,7 +183,7 @@ with sync_playwright() as playwright:
 
 report=dict(navegador='Chrome '+version,plataforma=platform.platform(),tipo='Headless com toque emulado e movimento reduzido',
     acoes=['83 seleções pelo centro da câmera após foco','piscina','403 e 404 em faces opostas','filtro sem propagação','garagem, técnica e núcleo sem vínculo',
-           'giro reativado após pausa por toque','arraste sem toque residual','pinça sem toque residual e com zoom','câmera preservada em Noite e Livres','10 desmontagens e recriações, um canvas por entrada'],
+           'giro reativado após pausa por toque','arraste sem toque residual','pinça sem toque residual e com zoom','câmera preservada em Noite e Livres','ângulo, zoom e foco mantidos entre o 8º e o 14º andar','10 desmontagens e recriações, um canvas por entrada'],
     requisicoes=traffic,erros=errors,bytes=sum((source/f).stat().st_size for f in modules),
     gzip=sum(len(gzip.compress((source/f).read_bytes())) for f in modules),resultados=results)
 (dest/'ensaio.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))

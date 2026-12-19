@@ -14,6 +14,7 @@ const shapes={
  eye:'M2 12Q12-4 22 12 12 28 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  compare:'M3 4h7v16H3Zm11 0h7v16h-7Z',list:'M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13',
  grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+ layers:'m2 8 10-5 10 5-10 5L2 8Zm1 5 9 4.5 9-4.5M3 17l9 4.5 9-4.5',
  search:'M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0Zm-1 5 6 6',
  play:'M7 4v16l13-8Z',pause:'M8 5v14M16 5v14',
  ext:'M15 3h6v6M21 3 10 14M9 5H4v15h15v-6',
@@ -36,7 +37,7 @@ export const resultLabel=n=>n===1?'1 unidade':n+' unidades';
 export function shell(){
   return `<div class="d-head">
     <div class="d-brand"><img src="wordmark.png" alt="Diamond">${btn('guide','Apresentar','play','v-open')}</div>
-    <nav aria-label="Explorar o edifício">${[['night','Noite','night'],['sun','Sol','sun'],['leisure','Lazer','leisure'],['city','Entorno','city'],['free','Livres','free'],['tour','Tour','tour']].map(([id,label,s])=>btn(id,label,s)).join('')}</nav>
+    <nav aria-label="Explorar o edifício">${btn('section','<span>Abrir prédio</span>','layers','d-section-entry','aria-expanded="false" aria-controls="d-commercial-panel"')}${[['night','Noite','night'],['sun','Sol','sun'],['leisure','Lazer','leisure'],['city','Entorno','city'],['free','Livres','free'],['tour','Tour','tour']].map(([id,label,s])=>btn(id,label,s)).join('')}</nav>
     ${btn('exit','Voltar à lista','back','d-exit')}
   </div>
   <div class="d-layout">
@@ -53,7 +54,7 @@ export function shell(){
       <div class="d-legend"></div>
     </section>
     <aside aria-label="Informações da maquete">
-      <div class="d-handle"></div><div class="d-content"></div><div class="d-footer"></div>
+      <div class="d-handle"></div><div class="d-content" id="d-commercial-panel"></div><div class="d-footer"></div>
     </aside>
   </div>
   <section class="d-overlay" hidden></section>

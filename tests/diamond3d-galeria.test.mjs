@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {root,source} from './helpers.mjs';
 import {portfolio,highResolution} from '../diamond3d/portfolio.js';
 import {apartmentView} from '../diamond3d/media.js';
+import {plans} from '../diamond3d/catalog.js';
 
 const {items}=JSON.parse(source('diamond3d/hd.json'));
 const base='./diamond3d/';
@@ -16,6 +17,17 @@ const webp=src=>{
   assert.equal(file.readUInt32LE(4)+8,file.length,src);
   return file;
 };
+
+test('o espelho tem uma miniatura por planta ilustrada do catálogo',()=>{
+  const dir=new URL('plantas/miniaturas/',root);
+  const files=readdirSync(dir).filter(name=>name.endsWith('.jpg')).sort();
+  assert.deepEqual(files,Object.keys(plans).map(key=>key+'.jpg').sort());
+  for(const name of files){
+    const image=readFileSync(new URL(name,dir));
+    assert.equal(image.readUInt16BE(0),0xffd8,name);
+    assert.equal(image.readUInt16BE(image.length-2),0xffd9,name);
+  }
+});
 
 test('as 22 perspectivas da galeria correspondem a 22 originais distintos e identificados',()=>{
   assert.equal(items.length,22);

@@ -51,6 +51,38 @@
 .diamond-ui .lin-preco{font-size:16px}
 .diamond-ui .lin-foto{background-color:#e8ecdf;border-radius:8px;border-color:#e3e7da}
 .diamond-ui .lin .badge{border-radius:5px;padding:4px 7px;font-size:10px;white-space:nowrap}
+.diamond-ui .mini-local{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;background:#fff}
+.mini-local img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+.espelho-modos{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0}
+.modos-grupo{display:inline-flex;gap:3px;padding:3px;border:1px solid #d5dbc9;border-radius:13px;background:#f4f6ee}
+.modos-grupo button{min-height:40px;border:0;border-radius:10px;padding:0 15px;background:transparent;color:#4b5941;font:650 13px/1.2 system-ui,sans-serif;cursor:pointer}
+.modos-grupo button:hover{background:#e6ebdc}
+.modos-grupo button[aria-pressed=true]{background:#2a3625;color:#f1ff82;box-shadow:0 1px 3px #26332226}
+.modos-grupo button svg{width:16px;height:16px;margin-right:6px;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.diamond-ui .galeria-plantas{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px;background:transparent;box-shadow:none;border:0;border-radius:0;overflow:visible}
+.galeria-plantas .grupo-andar{display:flex;grid-column:1/-1;align-items:baseline;gap:10px;margin:7px 0 0;color:#2d3926;font-size:20px;line-height:1.3;letter-spacing:-.4px}
+.grupo-andar small{color:#62705a;font-weight:500;font-size:12px;letter-spacing:0}
+.grupo-andar::after{content:"";flex:1;height:1px;align-self:center;background:#cfd6c5}
+.galeria-plantas [hidden]{display:none}
+.planta-card{display:flex;flex-direction:column;overflow:hidden;background:white;border:1px solid #d3dbc9;border-radius:15px;box-shadow:0 2px 9px #27342209}
+.planta-card:hover,.planta-card:focus-within{border-color:#91a76f;box-shadow:0 3px 14px #28351e14}
+.planta-card .planta-abrir{display:grid;justify-items:start;gap:4px;width:100%;flex:1;padding:0 0 11px;border:0;background:white;text-align:left;font:inherit;color:#293424;cursor:zoom-in}
+.planta-abrir:focus-visible{outline:3px solid #708b31;outline-offset:-3px}
+.planta-capa{position:relative;display:block;width:100%;height:clamp(118px,12.2vw,160px);border-bottom:1px solid #e8ecdf;margin-bottom:6px}
+.planta-capa .lin-foto{display:grid;place-items:center;width:100%;height:100%;padding:8px;border:0;border-radius:0;background-color:#fff}
+.planta-capa .mini-pendente{background:#edf1e6;color:#55634d;font:600 12px/1.3 system-ui,sans-serif;text-align:center}
+.planta-ampliar{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:25px;height:25px;border:1px solid #cfd6c4;border-radius:8px;background:#f8faf1;color:#39492c;font:700 15px/1 system-ui,sans-serif}
+.planta-card.planta-atual{border-color:#92a56d}
+.planta-ultima{position:absolute;top:6px;left:7px;padding:3px 7px;border-radius:5px;background:#34412b;color:#f3ffd0;font:650 10px/1.3 system-ui,sans-serif}
+.planta-abrir strong,.planta-meta{margin-inline:13px}
+.planta-abrir strong{font-size:19px;line-height:1.15;letter-spacing:-.45px;font-variant-numeric:tabular-nums}
+.planta-meta{font-size:12px;color:#5b6852}
+.planta-rodape{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 12px;border-top:1px solid #e8ecdf;min-height:43px}
+.planta-rodape .badge{position:static;font-size:10px;padding:4px 7px;white-space:normal}
+.planta-rodape a{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 2px;color:#435537;font-size:12px;font-weight:650}
+.galeria-plantas :is(.ver-vendidas,.vazio){grid-column:1/-1}
+@media(min-width:361px) and (max-width:640px){.diamond-ui .galeria-plantas{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.planta-capa{height:104px}.planta-abrir strong{font-size:17px}.planta-abrir strong,.planta-meta{margin-inline:9px}.planta-rodape{margin-inline:8px}}
+@media(max-width:600px){.espelho-modos{gap:6px}.modos-grupo button{padding-inline:10px;min-height:44px;font-size:12px}}
 .diamond-ui .dv-unit-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .diamond-ui .dv-unit-title>.dv-icon{width:36px;height:36px}
 .diamond-ui .uni-painel,.diamond-ui .sim-grid>.painel{padding:14px}

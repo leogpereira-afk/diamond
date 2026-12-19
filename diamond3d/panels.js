@@ -26,9 +26,37 @@ export function inventory(api,s,units,issues){
   </div>
   <div class="d-line"><strong>${resultLabel(rows.length)}</strong>
   ${!f.status?btn('sold',f.verVendidas?'Ocultar vendidas':'Ver vendidas','eye','d-link'):btn('clear','Limpar filtros','close','d-link')}</div>
+  <div class="d-pick-mode" role="group" aria-label="Ao escolher uma unidade"><span>Abrir</span>
+    ${btn('pick-mode','Ficha','list','','data-mode="unit" aria-pressed="'+!s.browsePlans+'"')}
+    ${btn('pick-mode','Planta','map','','data-mode="plan" aria-pressed="'+!!s.browsePlans+'"')}</div>
   ${issues.length?'<p class="d-note">Há posições em revisão. Consulte a lista original para conferir o cadastro.</p>':''}
   ${grouped||'<p class="d-note">Nenhuma unidade corresponde à busca.</p>'+btn('clear','Limpar filtros','rotate','primary')}
   <p class="d-mute">${s.list?'Valores para a configuração inicial.':'Os números seguem os finais de cada andar. Toque para localizar na torre.'}</p>`;
+}
+export function floorSection(api,s,floorUnits,floors){
+  const rows=floorUnits.filter(u=>u.match).sort((a,b)=>a.number.localeCompare(b.number));
+  const count=(rows.length<floorUnits.length?rows.length+' de ':'')+resultLabel(floorUnits.length);
+  return `<section class="d-section-panel" data-floor="${s.sectionFloor??''}" aria-label="Unidades do pavimento">
+    <div class="d-section-top">${btn('section-exit','Voltar à fachada','back','d-link')}<span>${icon('layers')} Corte do edifício</span></div>
+    <div class="d-section-select"><label for="d-section-floor">Pavimento</label>
+      <select id="d-section-floor" ${floors.length?'':'disabled'}>${options(floors.map(n=>[n,n+'º andar']),s.sectionFloor)}</select>
+    </div>
+    <div class="d-section-count"><b>Unidades do andar</b><span>${count}</span></div>
+    <div class="d-section-rows">${rows.map(u=>`<article class="d-section-row">
+      ${pick(api,u,'d-section-unit',`<span><strong>${api.esc(u.number)}</strong><small>${area(u)}</small></span>${badge(u)}`)}
+      ${btn('section-plan','Planta','map','d-section-plan',`data-id="${api.esc(u.id)}" aria-label="Ver planta da unidade ${api.esc(u.number)}"`)}
+    </article>`).join('')}</div>
+    ${rows.length?'':`<p class="d-note">Nenhuma unidade corresponde aos filtros neste andar.</p>${btn('clear','Limpar filtros','rotate','d-link')}`}
+  </section>`;
+}
+export function unitSwitcher(a,neighbors,sectionFloor=null){
+  const swap=btn('choose-unit',sectionFloor?'Voltar ao '+sectionFloor+'º andar':'Trocar unidade',sectionFloor?'layers':'grid','d-swap');
+  const arrow=(unit,next)=>{
+    const label=next?'Próxima':'Anterior', iconName=next?'next':'prev';
+    const attributes=unit?`data-id="${a.esc(unit.id)}" aria-label="${next?'Próxima unidade':'Unidade anterior'}, ${unit.number}"`:`disabled aria-label="${label}"`;
+    return btn('adjacent',`<span><small>${label}</small><b>${unit?.number||'—'}</b></span>`,iconName,'d-neighbor'+(next?' d-next':''),attributes);
+  };
+  return `<nav class="d-unit-switch" aria-label="Navegar entre apartamentos">${neighbors?arrow(neighbors[0],false):''}${swap}${neighbors?arrow(neighbors[1],true):''}</nav>`;
 }
 function payment(a,u,q){
   const p=schedule(a,u,q);
@@ -50,8 +78,8 @@ export function details(a,s,u,units,changed){
   const perspective=apartmentView(u,q);
   const others=units.filter(x=>x.id!==u.id&&x.status==='Disponível'&&!x.pending&&x.ready);
   const related=(title,arr)=>!arr.length?'':`<div class="d-related"><strong>${title}</strong><div>${arr.slice(0,5).map(x=>pick(a,x,'',x.number)).join('')}</div></div>`;
-  return `<div class="d-line">${back('Unidades')}${badge(u)}</div>
-    <div class="d-title"><h2>${name(u)}</h2>${tool('locate','Localizar na fachada','pin')}</div>
+  return `<div class="d-line">${back(s.sectionFloor?s.sectionFloor+'º andar':'Unidades')}${badge(u)}</div>
+    <div class="d-title"><h2>${name(u)}</h2>${s.sectionFloor?'':tool('locate','Localizar na fachada','pin')}</div>
     <div class="d-attrs">${info('Pavimento',floor(u))}${info('Área',area(u))}${u.floor?info('Final',u.final):''}${info('Vagas',u.parking)}</div>
     <div class="v-choices">${rooms(u,q)}${u.floor>=4&&u.floor<=13?btn('layouts','<span>Comparar</span>','compare','v-compare','aria-label="Comparar plantas"'):''}</div>
     <div class="d-price"><b>${label(a,u,q)}</b>${table(a,u)}</div>
@@ -66,6 +94,7 @@ export function details(a,s,u,units,changed){
 export function footer(a,s,u,changed,busy) {
   const compare=btn('compare','Comparar ('+s.compare.length+'/3)','compare','d-compare');
   if(s.mode==='sun')return btn('back','Voltar à fachada','back','primary');
+  if(s.mode==='section')return '';
   if(!u)return s.compare.length?compare:`<span class="d-suggest">${icon('compare')}Selecione até 3 unidades para comparar.</span>`;
   const action=eligible(a,u)?btn(changed?'confirm':'simulate',changed?'Confirmar nova condição':busy?'Conferindo…':'Simular proposta',changed?'free':'more','primary',busy?'disabled':''):'';
   return (s.compare.length?compare:'')+action+(!action&&!s.compare.length?`<small>${a.client?'Consulta de unidades':u.pending?'Aguardando confirmação da reserva.':!u.ready?'Aguarde a atualização da tabela.':'Simulação indisponível para esta unidade.'}</small>`:'');
