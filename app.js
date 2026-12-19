@@ -745,7 +745,9 @@
         ${(STORE.isAdmin() || ehLoginDomo()) ? '<a class="btn-crm" href="#/retorno">📈 Retorno financeiro</a>' : ''}
         ${STORE.podeVerPainel() ? '' : '<a class="btn-crm" href="#/clientes">👥 Clientes</a>'}`}
         ${!cli ? '<button class="btn-baixar" id="baixar-vagas">⬇ Vagas disponíveis (PDF)</button>' : ''}
-        ${!cli || cc.baixarPdf ? '<button class="btn-baixar" id="baixar-tabela">⬇ Baixar tabela (PDF)</button>' : ''}
+        ${!cli || cc.baixarPdf ? `
+          <button class="btn-baixar" id="baixar-tabela">⬇ Baixar tabela (PDF)</button>
+          <a class="btn-baixar" href="materiais/memorial-descritivo-apartamento.pdf" download="Diamond - Memorial apartamentos.pdf"><span aria-hidden="true">⬇&nbsp;</span>Baixar memorial descritivo do apartamento (PDF)</a>` : ''}
       </div>
       <div class="chips">
         ${chip('Disponíveis', disp, somaDisp, 'Disponível', 'ok')}
