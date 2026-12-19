@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js'
-import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=97'
-import {facadeMarks} from './diamond-marks.js?v=97'
-import {finishes} from './finishes.js?v=97'
-import {createSection} from './section.js?v=97'
+import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=98'
+import {facadeMarks} from './diamond-marks.js?v=98'
+import {finishes} from './finishes.js?v=98'
+import {createSection} from './section.js?v=98'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)

@@ -625,7 +625,7 @@
     let timer;
     try {
       const {openViewer} = await Promise.race([
-        import('./diamond3d/main.js?v=97'),
+        import('./diamond3d/main.js?v=98'),
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tempo de espera')),10000);})
       ]);
       if (carga!==carga3d || !podeVer3d() || scope!==escopo3d() || !document.getElementById(origem)) return;

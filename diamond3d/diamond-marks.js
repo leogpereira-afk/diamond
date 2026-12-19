@@ -24,6 +24,49 @@ const wordmark=[
   [[-0.288688,0.007458],[-0.288663,-0.066547],[-0.263939,-0.066547],[-0.263939,-0.00052],[-0.196874,0.066546],[-0.229601,0.066546]],
 ]
 
+// Contornos do wordmark, página 1 de Logo Principal Domo.pdf.
+function domoShapes(){
+  const d=new T.Shape()
+  d.moveTo(-.39283,.09509)
+  d.lineTo(-.5,.09509)
+  d.lineTo(-.5,-.09509)
+  d.lineTo(-.39283,-.09509)
+  d.bezierCurveTo(-.3404,-.09509,-.29775,-.05243,-.29775,0)
+  d.bezierCurveTo(-.29775,.05243,-.3404,.09509,-.39283,.09509)
+  const counter=new T.Path()
+  counter.moveTo(-.40011,-.0579)
+  counter.lineTo(-.45515,-.0579)
+  counter.lineTo(-.45515,.0579)
+  counter.lineTo(-.40011,.0579)
+  counter.bezierCurveTo(-.36818,.0579,-.34221,.03193,-.34221,0)
+  counter.bezierCurveTo(-.34221,-.03193,-.36818,-.0579,-.40011,-.0579)
+  d.holes.push(counter)
+  const m=new T.Shape()
+  m.moveTo(.21432,-.09512)
+  m.lineTo(.25925,-.09512)
+  m.lineTo(.25925,.09512)
+  m.lineTo(-.02272,.09512)
+  m.lineTo(-.02272,-.09512)
+  m.lineTo(.02206,-.09512)
+  m.lineTo(.02206,.02727)
+  m.bezierCurveTo(.02206,.04758,.03859,.06411,.05891,.06411)
+  m.bezierCurveTo(.07922,.06411,.09575,.04758,.09575,.02727)
+  m.lineTo(.09575,-.09512)
+  m.lineTo(.14064,-.09512)
+  m.lineTo(.14064,.02727)
+  m.bezierCurveTo(.14064,.04758,.15717,.06411,.17748,.06411)
+  m.bezierCurveTo(.19779,.06411,.21432,.04758,.21432,.02727)
+  m.lineTo(.21432,-.09512)
+  const rings=[-.16616,.39848].map(x=>{
+    const ring=new T.Shape(),hole=new T.Path()
+    ring.absarc(x,0,.10152,0,Math.PI*2,true)
+    hole.absarc(x,0,.06074,0,Math.PI*2,false)
+    ring.holes.push(hole)
+    return ring
+  })
+  return [d,rings[0],m,rings[1]]
+}
+
 export function facadeMarks(){
   const group=new T.Group()
   const alloy=new T.MeshStandardMaterial({color:0x302c25,metalness:.33,roughness:.45})
@@ -32,6 +75,7 @@ export function facadeMarks(){
     return new T.ExtrudeGeometry(shapes,{steps:1,depth:.021,bevelEnabled:false,curveSegments:1})
   }
   const emblem=plate(symbol),name=plate(wordmark)
+  const domo=new T.ExtrudeGeometry(domoShapes(),{steps:1,depth:.021,bevelEnabled:false,curveSegments:12})
   function mount(geometry,width,x,y,z,angle){
     const piece=new T.Mesh(geometry,alloy)
     piece.scale.set(width,width,1)
@@ -44,11 +88,12 @@ export function facadeMarks(){
   mount(name,2.51,-7.188,2.87,24.91,Math.PI/2)
   mount(emblem,1.31,3.62,39.75,-21.614,Math.PI)
   mount(name,3.15,-4.9,7.48,-28.319,Math.PI)
-  // Na torre cada assinatura fica voltada para fora da sua própria fachada.
-  for(const side of [-1,1])mount(name,4.12,side*4.985,46.34,11.27,side*Math.PI/2)
+  // A inserção aérea R03 identifica DOMO na fachada leste, a dos rasgos horizontais da escada.
+  mount(name,4.12,-4.985,46.34,11.27,-Math.PI/2)
+  mount(domo,3.77,4.985,46.34,11.27,Math.PI/2)
   return {
     group,
     cut(height){for(const m of group.children)m.visible=m.position.y<=height},
-    dispose(){emblem.dispose();name.dispose();alloy.dispose()}
+    dispose(){emblem.dispose();name.dispose();domo.dispose();alloy.dispose()}
   }
 }

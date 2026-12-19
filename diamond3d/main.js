@@ -1,16 +1,16 @@
 import {stock,match,stamp,eligible,solar,daylight,today,time} from './domain.js';
-import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js?v=97';
-import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection,groundPanel} from './panels.js?v=97';
-import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=97';
+import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js?v=98';
+import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection,groundPanel} from './panels.js?v=98';
+import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=98';
 import {facade,plans} from './catalog.js';
 import {portfolio} from './portfolio.js';
-import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=97';
-import {renderWalk} from './tour.js?v=97';
+import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=98';
+import {renderWalk} from './tour.js?v=98';
 
 const style = document.createElement('link');
-style.rel='stylesheet';style.href=new URL('viewer.css?v=97',import.meta.url);document.head.append(style);
+style.rel='stylesheet';style.href=new URL('viewer.css?v=98',import.meta.url);document.head.append(style);
 const visitStyle=document.createElement('link');
-visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=97',import.meta.url);document.head.append(visitStyle);
+visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=98',import.meta.url);document.head.append(visitStyle);
 const initialZoom=()=>({z:1,x:0,y:0});
 const compact=()=>matchMedia('(max-width: 860px)').matches;
 const overlays=new Set(['plan','leisure','photo','tour','view','compare','album','interior','render-plan','orbit-plan','guide','layouts','sheet','walk']);
@@ -287,7 +287,7 @@ export function openViewer(api,restore){
       message.hidden=false;
       message.textContent=reason==='model'?'Não foi possível carregar o apartamento. Volte à planta e tente novamente.':'O 3D está indisponível neste navegador. Use Voltar à planta para continuar.';
     };
-    import('./unit-orbit.js?v=97').then(({openUnitOrbit})=>{
+    import('./unit-orbit.js?v=98').then(({openUnitOrbit})=>{
       if(signal.aborted)return;
       return openUnitOrbit(host,plan,s.orbitCamera,signal,unavailable);
     }).catch(unavailable);
@@ -613,7 +613,7 @@ export function openViewer(api,restore){
       if(compact()&&!s.size){s.size=1;drawPanel();}
     }
     sceneTimer=setTimeout(fail,12000);
-    import(token===1?'./scene.js?v=97':'./scene.js?v=97&retry='+token).then(({createScene})=>{
+    import(token===1?'./scene.js?v=98':'./scene.js?v=98&retry='+token).then(({createScene})=>{
       if(!alive||token!==attempt)return;
       scene=createScene(target,{onPick:select,onError:fail,onSpinChange:v=>{s.spin=v;controls();},
         onMove:c=>{$('.d-compass i').style.transform='rotate('+(180-c.azimuth)+'deg)';}});

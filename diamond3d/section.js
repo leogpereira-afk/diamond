@@ -1,6 +1,6 @@
 // Vista em corte registrada na mesma origem da maquete externa.
 import * as T from './vendor/three.module.min.js'
-import {W,Z} from './architecture.js?v=97'
+import {W,Z} from './architecture.js?v=98'
 import {typical,core,roof} from './section-plans.js'
 import {basinGeometry,contactMap,contactUV,duvetGeometry,leafGeometry,paddedGeometry,swatch} from './section-materials.js'
 

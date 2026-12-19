@@ -1,8 +1,8 @@
-import {btn,tool,icon,area} from './ui.js?v=97';
+import {btn,tool,icon,area} from './ui.js?v=98';
 import {portfolio} from './portfolio.js';
 import {amount} from './domain.js';
 import {plans} from './catalog.js';
-import {planFor,srcFor} from './media.js?v=97';
+import {planFor,srcFor} from './media.js?v=98';
 
 // Cada cena usa a imagem comercial inteira no ampliador. Os focos só valem para a capa.
 export const chapters=[
