@@ -7,6 +7,7 @@ import {positions,reconcile,match,daylight,solar,eligible,stock,amount,schedule}
 import {manifest} from '../diamond3d/architecture.js';
 import {levels,plans,facade,tours} from '../diamond3d/catalog.js';
 import {planFor} from '../diamond3d/media.js';
+import {floorSection} from '../diamond3d/panels.js';
 
 const seed=JSON.parse(source('supabase/functions/dmd-api/seed-units.json'));
 const rows=seed.map(({unidade, andar})=>({id:'key-'+unidade,number:unidade,floor:andar}));
@@ -111,4 +112,21 @@ test('posição solar confere com a amostra Astral 3.2 em solstícios, sem refra
 test('módulo 3D não integra o carregamento ou cache obrigatório da lista',()=>{
   for(const file of ['index.html','sw.js'])assert.doesNotMatch(source(file),/diamond3d\//);
   assert.match(source('app.js'),/import\('\.\/diamond3d\/main.js/);
+});
+
+test('o corte identifica vendas do andar que o filtro oculta e só oferece ações para as linhas visíveis',()=>{
+  const units=[
+    {id:'a',number:'803',floor:8,status:'Vendido',match:false},
+    {id:'b',number:'804',floor:8,status:'Vendido',match:true},
+    {id:'c',number:'805',floor:8,status:'Em atualização',match:true},
+    {id:'d',number:'806',floor:8,status:'Disponível',pending:true,match:true}
+  ];
+  const html=floorSection({esc:String},{sectionFloor:8},units,[8]);
+  assert.match(html,/2 vendas informadas/);
+  assert.match(floorSection({esc:String},{sectionFloor:8},units.filter(u=>u.id!=='c'),[8]),/2 vendidas no andar/);
+  assert.match(html,/Vendida oculta pelos filtros · 803/);
+  assert.match(html,/1 unidade em atualização/);
+  assert.doesNotMatch(html,/data-id="a"/);
+  assert.match(html,/data-status="sold"/);
+  assert.match(html,/data-id="b"/);
 });

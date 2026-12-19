@@ -220,6 +220,13 @@ function stage(label,{arrows=true,light=false,aerial=false,plan=false,retry=fals
 export function apartmentView(u,q){
   return u&&u.floor>=4&&u.floor<=13&&q===1?perspectivas[u.final]:null;
 }
+export function orbitPlan(a,u,q,asset,final=u?.final){
+  if(a.portable||!asset||asset!==plans[final+'-'+q]||(u&&(u.floor<4||u.floor>13)))return null;
+  const texture=q===2?a.proposal?.urlPlantaPublicada?.(asset.publishedId):null;
+  if(!(q===1&&asset.render)&&!(q===2&&texture))return null;
+  return {final,floor:u?.floor??4,rooms:q,texture,number:u?.number};
+}
+const orbitButton=()=>btn('orbit-plan','Girar em 3D','rotate','d-orbit-plan');
 export function renderMedia(root,a,s,u,groups,signal) {
   const mode=s.mode, q=u&&s.rooms[u.id]||1, esc=a.esc;
   const bar=(title,label='Voltar',meta='')=>`<div class="d-bar">${back(label)}<div class="d-media-heading"><h2>${esc(title)}</h2>${meta?`<small>${esc(meta)}</small>`:''}</div>${tool('close-layer','Fechar visualização','close')}</div>`;
@@ -227,7 +234,8 @@ export function renderMedia(root,a,s,u,groups,signal) {
     const {final,q}=s.sheet;
     const source=u?planFor(a,u,q):plans[final+'-'+q];
     const title='Final '+final+' · '+(q===1?'1 quarto':'2 quartos');
-    root.innerHTML=bar(title)+stage(esc(title),{arrows:false,light:true,plan:true});
+    const orbit=orbitPlan(a,u,q,source,final);
+    root.innerHTML=bar(title)+(orbit?'<div class="d-strip">'+orbitButton()+'</div>':'')+stage(esc(title),{arrows:false,light:true,plan:true});
     showPlan(root,a,s,signal,source);
     return;
   }
@@ -285,8 +293,8 @@ export function renderMedia(root,a,s,u,groups,signal) {
   const marked=pts.map((p,i)=>Number.isFinite(p.x)&&Number.isFinite(p.y)?btn('point',i+1,null,'d-spot',`style="left:${p.x*100}%;top:${p.y*100}%" data-i="${i}" aria-label="${esc(p.name)}" aria-pressed="${s.index===i}"`):'').join('');
   const hasImage=group?.src||group?.fileId;
   const missing=u?.floor===14?'Planta específica do 14º andar em validação':q===2?(a.client?'Planta de 2 quartos em preparação':'Planta de 2 quartos a cadastrar'):'Planta em preparação';
-  const spatial=apartment&&group?.render?btn('render-plan','Planta 4K','layers','d-render-plan')+
-    (a.portable?'':btn('orbit-plan','Girar em 3D','rotate','d-orbit-plan')):'';
+  const spatial=(apartment&&group?.render?btn('render-plan','Planta 4K','layers','d-render-plan'):'')+
+    (!leisure&&orbitPlan(a,u,q,group)?orbitButton():'');
   root.innerHTML=bar(leisure?'Lazer e áreas comuns':'Planta · '+name(u),'Voltar',leisure?'':floor(u)+' · '+area(u))+`<div class="d-strip">${leisure?
     groups.map((item,i)=>btn('level',esc(item.name),null,'',`data-i="${i}" aria-pressed="${s.level===i}"`)).join(''):rooms(u,q)+spatial+(u.floor>=4&&u.floor<=13?btn('layouts','<span>Comparar plantas</span>','compare','v-compare','aria-label="Comparar plantas" title="Comparar plantas"'):'')}</div>
   ${hasImage?`<div class="d-art" tabindex="0" aria-label="${leisure?'Explorar mapa das áreas comuns':planGestures}">

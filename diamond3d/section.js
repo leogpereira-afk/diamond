@@ -62,25 +62,53 @@ function selectionBorder(outline){
   return mesh
 }
 
+const perimeterColors={
+  selected:[0x424932,0xd6ed64],
+  sold:[0x65283b,0xd87681],
+  excluded:[0x72555d,0xb8838b],
+  soldSelected:[0x77263e,0xe1ef6b]
+}
+function markBorder(mesh,style){
+  mesh.visible=!!style
+  if(!style||mesh.userData.style===style)return
+  const colors=mesh.geometry.getAttribute('color'),tones=perimeterColors[style].map(hex=>new T.Color(hex))
+  for(let i=0;i<colors.count;i++){
+    const tone=tones[i<colors.count/2?0:1]
+    colors.setXYZ(i,tone.r,tone.g,tone.b)
+  }
+  colors.needsUpdate=true
+  mesh.userData.style=style
+  mesh.position.y=(style==='selected'||style==='soldSelected') ? .025 : 0
+}
+
 function badge(number,unit,selected,enabled){
   const canvas=document.createElement('canvas')
-  canvas.width=192;canvas.height=84
+  const sold=unit?.status==='Vendido'
+  canvas.width=sold?216:192;canvas.height=sold?140:84
   const ctx=canvas.getContext('2d')
   const status=unit?.pending?'Reservado':unit?.status
   const color=({'Disponível':'#a0edab','Reservado':'#ffc273','Vendido':'#f69c95'})[status]||'#b9c1c4'
-  ctx.fillStyle=selected?'#e4f469':enabled?'#243333':'#505758'
-  ctx.strokeStyle=selected?'#354023':'#f5f5e9'
-  ctx.lineWidth=4
+  ctx.fillStyle=sold?(enabled?'#70283c':'#69434e'):selected?'#e4f469':enabled?'#243333':'#505758'
+  ctx.strokeStyle=sold&&selected?'#ecfc72':selected?'#354023':'#f5f5e9'
+  ctx.lineWidth=sold&&selected?7:4
   ctx.beginPath()
-  ctx.roundRect(4,4,184,76,20)
+  ctx.roundRect(4,4,canvas.width-8,canvas.height-8,20)
   ctx.fill();ctx.stroke()
-  ctx.fillStyle=enabled?color:'#b8bdba'
-  ctx.beginPath();ctx.arc(25,42,9,0,Math.PI*2);ctx.fill()
-  if(selected){ctx.strokeStyle='#344333';ctx.lineWidth=3;ctx.stroke()}
-  ctx.font='bold 46px system-ui,sans-serif'
   ctx.textAlign='center';ctx.textBaseline='middle'
-  ctx.fillStyle=selected?'#162a17':'#ffffff'
-  ctx.fillText(number,108,42)
+  if(sold){
+    ctx.fillStyle='#fff'
+    ctx.font='bold 58px system-ui,sans-serif'
+    ctx.fillText(number,108,45)
+    ctx.font='600 43px system-ui,sans-serif'
+    ctx.fillText('Vendida',108,103)
+  }else{
+    ctx.fillStyle=enabled?color:'#b8bdba'
+    ctx.beginPath();ctx.arc(25,42,9,0,Math.PI*2);ctx.fill()
+    if(selected){ctx.strokeStyle='#344333';ctx.lineWidth=3;ctx.stroke()}
+    ctx.font='bold 46px system-ui,sans-serif'
+    ctx.fillStyle=selected?'#162a17':'#ffffff'
+    ctx.fillText(number,108,42)
+  }
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   return map
@@ -336,6 +364,7 @@ export function createSection(floor,y,{unitEnd=null}={}){
     const border=selectionBorder(outline)
     group.add(border);surfaces.push(border)
     sprite.userData.border=border
+    sprite.userData.screen=new T.Vector3()
     sprite.scale.set(2.9,1.27,1)
     sprite.position.set(worldX(spot[0]),1.12,spot[1]-Z)
     sprite.renderOrder=10
@@ -452,10 +481,13 @@ export function createSection(floor,y,{unitEnd=null}={}){
     group,
     sync(byNumber,state){
       for(const sprite of labels){
-        const n=sprite.userData.number,u=byNumber.get(n),selected=!!u&&u.id===state.selected
+        const n=sprite.userData.number,u=byNumber.get(n)
         const enabled=!!u&&u.match!==false&&(!state.available||u.status==='Disponível')
+        const selected=enabled&&u.id===state.selected,sold=u?.status==='Vendido'
         sprite.userData.enabled=enabled
-        sprite.userData.border.visible=selected&&enabled
+        sprite.userData.pixelWidth=sold?(selected?56:52):(selected?47:40)
+        sprite.userData.pixelHeight=sprite.userData.pixelWidth*(sold?140/216:84/192)
+        markBorder(sprite.userData.border,sold?(selected?'soldSelected':enabled?'sold':'excluded'):selected?'selected':null)
         const key=[selected,enabled,u?.status,u?.pending].join('/')
         if(key===sprite.userData.key)continue
         sprite.userData.key=key
@@ -464,11 +496,46 @@ export function createSection(floor,y,{unitEnd=null}={}){
         sprite.material.needsUpdate=true
       }
     },
-    scaleLabels(worldPerPixel){
+    scaleLabels(camera,w,h){
+      if(!group.visible||!labels.length)return
+      camera.updateMatrixWorld()
+      group.updateWorldMatrix(true,false)
       for(const label of labels){
-        const width=worldPerPixel*(label.userData.border.visible?47:40)
-        label.scale.set(width,width*84/192,1)
-        label.userData.border.userData.width.value=T.MathUtils.clamp(worldPerPixel*19,.20,1.48)
+        const d=label.userData
+        const p=d.screen.copy(label.position).applyMatrix4(group.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+        d.worldPerPixel=2*Math.max(.01,-p.z)/(h*camera.projectionMatrix.elements[5])
+        p.applyMatrix4(camera.projectionMatrix)
+        p.x*=w/2;p.y*=h/2
+        d.anchorX=p.x;d.anchorY=p.y;d.fit=1
+      }
+      // Em telas estreitas, aproveitar o lado livre de cada apartamento antes de
+      // reduzir a fonte. A âncora da unidade permanece dentro da própria placa.
+      for(let pass=0;pass<2;pass++)for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++){
+        const a=labels[i].userData,b=labels[j].userData
+        const dx=b.screen.x-a.screen.x,dy=b.screen.y-a.screen.y
+        const gapX=(a.pixelWidth+b.pixelWidth)/2+3-Math.abs(dx)
+        const gapY=(a.pixelHeight+b.pixelHeight)/2+3-Math.abs(dy)
+        if(gapX<=0||gapY<=0)continue
+        const horizontal=gapX<=gapY
+        const axis=horizontal?'x':'y',anchor=horizontal?'anchorX':'anchorY',size=horizontal?'pixelWidth':'pixelHeight'
+        const shift=(horizontal?gapX:gapY)/2*(Math.sign(horizontal?dx:dy)||1)
+        a.screen[axis]=T.MathUtils.clamp(a.screen[axis]-shift,a[anchor]-.36*a[size],a[anchor]+.36*a[size])
+        b.screen[axis]=T.MathUtils.clamp(b.screen[axis]+shift,b[anchor]-.36*b[size],b[anchor]+.36*b[size])
+      }
+      // Só em ângulos muito rasantes pode restar uma interseção após o afastamento.
+      for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++){
+        const a=labels[i].userData,b=labels[j].userData
+        const horizontal=2*Math.max(0,Math.abs(a.screen.x-b.screen.x)-2)/(a.pixelWidth+b.pixelWidth)
+        const vertical=2*Math.max(0,Math.abs(a.screen.y-b.screen.y)-2)/(a.pixelHeight+b.pixelHeight)
+        const fit=Math.max(horizontal,vertical)
+        a.fit=Math.min(a.fit,fit);b.fit=Math.min(b.fit,fit)
+      }
+      for(const label of labels){
+        const d=label.userData,factor=d.worldPerPixel*d.fit
+        label.center.set(.5-(d.screen.x-d.anchorX)/Math.max(1,d.fit*d.pixelWidth),
+          .5-(d.screen.y-d.anchorY)/Math.max(1,d.fit*d.pixelHeight))
+        label.scale.set(d.pixelWidth*factor,d.pixelHeight*factor,1)
+        d.border.userData.width.value=T.MathUtils.clamp(d.worldPerPixel*19,.20,1.48)
       }
     },
     pick(raycaster){

@@ -1,16 +1,16 @@
 import {stock,match,stamp,eligible,solar,daylight,today,time} from './domain.js';
 import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js';
-import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection} from './panels.js';
-import {renderMedia,gallery,planFor} from './media.js';
-import {facade} from './catalog.js';
+import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection} from './panels.js?v=95';
+import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=95';
+import {facade,plans} from './catalog.js';
 import {portfolio} from './portfolio.js';
-import {renderVisit,renderLayouts,showable,lastChapter} from './visita.js';
+import {renderVisit,renderLayouts,showable,lastChapter} from './visita.js?v=95';
 import {renderWalk} from './tour.js';
 
 const style = document.createElement('link');
-style.rel='stylesheet';style.href=new URL('viewer.css?v=94',import.meta.url);document.head.append(style);
+style.rel='stylesheet';style.href=new URL('viewer.css?v=95',import.meta.url);document.head.append(style);
 const visitStyle=document.createElement('link');
-visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=94',import.meta.url);document.head.append(visitStyle);
+visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=95',import.meta.url);document.head.append(visitStyle);
 const initialZoom=()=>({z:1,x:0,y:0});
 const compact=()=>matchMedia('(max-width: 860px)').matches;
 const overlays=new Set(['plan','leisure','photo','tour','view','compare','album','interior','render-plan','orbit-plan','guide','layouts','sheet','walk']);
@@ -153,7 +153,7 @@ export function openViewer(api,restore){
     const signature=JSON.stringify([units.map(u=>[u.status,u.pending,u.match]),state]);
     if(el.dataset.signature===signature)return;
     el.dataset.signature=signature;
-    el.innerHTML=`<details ${collapsed?'open':''}><summary>${icon('down')} <b>${count('Disponível')} aptos. disponíveis</b><span>${state}</span></summary>
+    el.innerHTML=`<details ${collapsed?'open':''}><summary>${icon('down')} <b>${count('Disponível')} aptos. disponíveis no prédio</b><span>${state}</span></summary>
       <div><span class="free">${count('Disponível')} livres</span><span class="held">${count('Reservado')} reservados</span><span class="sold">${count('Vendido')} vendidos</span>${shop?' · Loja · '+status(shop):''}</div>
       </details>${!online?btn('retry-sync','Atualizar','rotate'):''}`;
   }
@@ -222,8 +222,9 @@ export function openViewer(api,restore){
     if(api.planId)return exit();
     const i=frames.findLastIndex(frame=>['grid','guide','section'].includes(frame.mode));
     if(i<0||history.state?.d3!==ctx)return back();
-    if(frames[i].mode==='grid')s.browseRooms=s.mode==='sheet'?s.sheet.q:s.rooms[s.selected]||1;
-    returningToPicker=true;pickerUnit=s.sheet&&s.mode==='sheet'?s.sheet.id:s.selected;
+    const sheet=s.mode==='sheet'||(s.mode==='orbit-plan'&&frames.at(-1)?.mode==='sheet');
+    if(frames[i].mode==='grid')s.browseRooms=sheet?s.sheet.q:s.rooms[s.selected]||1;
+    returningToPicker=true;pickerUnit=sheet?s.sheet.id:s.selected;
     waiting=true;history.go(i-frames.length);
   }
   function adjacent(id){
@@ -236,22 +237,24 @@ export function openViewer(api,restore){
     if(previous?.mode==='grid'||previous?.mode==='section')previous.button={act:previous.mode==='section'?'section-plan':'pick',id};
     if(!s.sectionFloor)scene?.focus(id);
   }
-  function drawOrbit(u,signal){
-    const title='Planta em 3D · '+name(u);
-    layer.innerHTML=`<div class="d-bar">${backButton('Voltar à planta')}<div class="d-media-heading"><h2>${api.esc(title)}</h2><small>Final ${api.esc(u.final)} · 1 quarto</small></div>${tool('close-layer','Fechar visualização','close')}</div>
+  function drawOrbit(signal){
+    const plan=s.orbit;
+    const title=plan.number?'Unidade '+plan.number:'Final '+plan.final;
+    const type=plan.rooms===2?'2 quartos · Alturas ilustrativas':'1 quarto';
+    layer.innerHTML=`<div class="d-bar">${backButton('Voltar à planta')}<div class="d-media-heading"><h2><span class="d-orbit-prefix">Planta em 3D · </span>${api.esc(title)}</h2><small><span class="d-orbit-prefix">Final ${api.esc(plan.final)} · </span>${type}</small></div>${tool('close-layer','Fechar visualização','close')}</div>
       <div class="d-art d-unit-orbit"><div class="d-orbit-surface"></div><p class="d-orbit-message" role="status">Abrindo apartamento…</p>
       <div class="d-zooms" role="group" aria-label="Mover apartamento">${tool('orbit-left','Girar para a esquerda','prev')}${tool('orbit-right','Girar para a direita','next')}${tool('orbit-out','Afastar','minus')}${tool('orbit-in','Aproximar','plus')}${tool('orbit-reset','Enquadrar apartamento','center')}</div></div>`;
     const host=layer.querySelector('.d-unit-orbit');
     const message=host.querySelector('[role=status]');
-    const unavailable=()=>{
+    const unavailable=reason=>{
       if(signal.aborted)return;
       host.querySelector('.d-zooms').hidden=true;
       message.hidden=false;
-      message.textContent='O 3D está indisponível neste navegador. Use Voltar à planta para continuar.';
+      message.textContent=reason==='model'?'Não foi possível carregar o apartamento. Volte à planta e tente novamente.':'O 3D está indisponível neste navegador. Use Voltar à planta para continuar.';
     };
-    import('./unit-orbit.js?v=94').then(({openUnitOrbit})=>{
+    import('./unit-orbit.js?v=95').then(({openUnitOrbit})=>{
       if(signal.aborted)return;
-      openUnitOrbit(host,u.floor,Number(u.final),s.orbitCamera,signal,unavailable);
+      return openUnitOrbit(host,plan,s.orbitCamera,signal,unavailable);
     }).catch(unavailable);
   }
   function paint(){
@@ -267,7 +270,7 @@ export function openViewer(api,restore){
     if(isOverlay){
       $('.d-toast').textContent='';
       mediaAbort=new AbortController();
-      if(s.mode==='orbit-plan'&&current())drawOrbit(current(),mediaAbort.signal);
+      if(s.mode==='orbit-plan')drawOrbit(mediaAbort.signal);
       else if(s.mode==='compare')layer.innerHTML=comparison(api,s,units,changes);
       else if(s.mode==='guide')renderVisit(layer,api,s,units,mediaAbort.signal,advance);
       else if(s.mode==='layouts')renderLayouts(layer,api,s,units,current(),mediaAbort.signal);
@@ -464,10 +467,14 @@ export function openViewer(api,restore){
       case 'interior':push('interior');break;
       case 'render-plan':push('render-plan');break;
       case 'orbit-plan':{
-        const u=current(),q=s.rooms[s.selected]||1;
-        const source=planFor(api,u,q);
-        if(s.mode!=='plan'||!u||api.portable||q!==1||!(s.alternate?source?.alternate:source)?.render)return;
-        push('orbit-plan');s.orbitCamera={};break;
+        const sheet=s.mode==='sheet';
+        if(!sheet&&s.mode!=='plan')return;
+        const u=sheet?units.find(item=>item.id===s.sheet.id):current();
+        const q=sheet?s.sheet.q:s.rooms[s.selected]||1,final=sheet?s.sheet.final:u?.final;
+        const source=u?planFor(api,u,q):plans[final+'-'+q];
+        const model=orbitPlan(api,u,q,!sheet&&s.alternate?source?.alternate:source,final);
+        if(!model)return;
+        push('orbit-plan');s.orbit=model;s.orbitCamera={};break;
       }
       case 'view':case 'tour':case 'compare':push(k);break;
       case 'level':s.level=i;s.index=-1;s.zoom=initialZoom();break;
@@ -561,7 +568,7 @@ export function openViewer(api,restore){
       if(compact()&&!s.size){s.size=1;drawPanel();}
     }
     sceneTimer=setTimeout(fail,12000);
-    import(token===1?'./scene.js?v=94':'./scene.js?v=94&retry='+token).then(({createScene})=>{
+    import(token===1?'./scene.js?v=95':'./scene.js?v=95&retry='+token).then(({createScene})=>{
       if(!alive||token!==attempt)return;
       scene=createScene(target,{onPick:select,onError:fail,onSpinChange:v=>{s.spin=v;controls();},
         onMove:c=>{$('.d-compass i').style.transform='rotate('+(180-c.azimuth)+'deg)';}});

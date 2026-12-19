@@ -337,8 +337,17 @@ dialog.d3{--ink:#171d1a;--lime:#efff52;--line:#dfe4df;--mute:#667069;--paper:#fa
 .d3 .d-section-select select{min-height:44px;padding:0 10px;background:var(--paper);border:1px solid #c4cec3;border-radius:10px;color:var(--ink);font:600 15px/1.2 inherit;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
 .d3 .d-section-count{margin:20px 0 8px}
 .d3 .d-section-count span{font-size:12px;color:var(--mute)}
+.d3 .d-floor-sales{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin:0 0 8px;padding:5px 0;color:var(--mute);font-size:12px;line-height:1.35}
+.d3 .d-floor-sales.has-sales{border-inline-start:3px solid #8c304c;padding-inline-start:8px;color:#76253d}
+.d3 .d-floor-sales strong{font-variant-numeric:tabular-nums}
+.d3 .d-hidden-sales{flex-basis:100%;color:#654b53;font-variant-numeric:tabular-nums}
 .d3 .d-section-rows{border-top:1px solid var(--line)}
 .d3 .d-section-row{gap:4px;padding:5px 0;border-bottom:1px solid var(--line)}
+.d3 .d-section-row[data-status=sold]{background:#fcf4f6;box-shadow:inset 3px 0 #8c304c;padding-inline-start:4px}
+.d3 .d-section-row[data-status=sold] strong{color:#76253d}
+.d3 .d-section-row[data-status=sold] .d-section-unit{background:transparent}
+.d3 .d-section-row[data-status=sold] .d-section-unit:hover{background:#f6e4eb}
+.d3 .d-section-row .d-badge.sold,.d3 .d-section-detail .d-badge.sold{--dot:#ffdbe4;background:#7d2943;color:white;font-weight:700}
 .d3 .d-section-unit{flex:1 1 auto;min-width:0;justify-content:space-between;border-color:transparent;padding:3px 6px}
 .d3 .d-section-unit>span:first-child{text-align:left;display:grid;gap:2px}
 .d3 .d-section-unit strong{font-size:18px;font-variant-numeric:tabular-nums}
@@ -359,6 +368,7 @@ dialog.d3{--ink:#171d1a;--lime:#efff52;--line:#dfe4df;--mute:#667069;--paper:#fa
 }
 
 .d3 .d-unit-orbit{min-height:220px;background:#f4f3ed}
+@media(max-width:500px){.d3 .d-orbit-prefix{display:none}}
 .d3 .d-orbit-surface{position:absolute;inset:0}
 .d3 .d-orbit-surface canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 .d3 .d-orbit-surface canvas.moving{cursor:grabbing}

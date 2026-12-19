@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import {architecture,manifest,L4,H} from './architecture.js'
 import {finishes} from './finishes.js'
-import {createSection} from './section.js'
+import {createSection} from './section.js?v=95'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
@@ -285,7 +285,7 @@ export function createScene(container,{onPick,onError,onMove,onSpinChange}={}){
       const target=vector(x,y,z)
       camera.position.copy(direction(azimuth,elevation)).multiplyScalar(distance).add(target)
       camera.lookAt(target)
-      section?.scaleLabels(2*distance*Math.tan(camera.fov*rad/2)/h)
+      section?.scaleLabels(camera,w,h)
       world.fog.near=Math.max(48,distance+6)
       world.fog.far=world.fog.near+136
       const roofOpen=y>39&&elevation>34

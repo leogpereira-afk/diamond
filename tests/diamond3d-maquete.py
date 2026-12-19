@@ -22,8 +22,9 @@ def router(route):
     traffic.append((r.method,r.url))
     if r.method=='GET' and r.url==base:
         return route.fulfill(content_type='text/html',body='<style>body{margin:0}main{width:100vw;height:100vh}</style><main></main>')
-    if r.method=='GET' and r.url in [base+x for x in modules]:
-        return route.fulfill(path=str(source/r.url[len(base):]),content_type='text/javascript')
+    file_url=r.url.partition('?')[0]
+    if r.method=='GET' and file_url in [base+x for x in modules]:
+        return route.fulfill(path=str(source/file_url[len(base):]),content_type='text/javascript')
     errors.append('Requisição fora da simulação isolada')
     route.abort()
 

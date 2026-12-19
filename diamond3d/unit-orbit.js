@@ -1,8 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {createSection} from './section.js';
-
-// Usa os mesmos ambientes e móveis do corte do pavimento.
-export function openUnitOrbit(host,floor,end,pose,signal,onError){
+export async function openUnitOrbit(host,plan,pose,signal,onError){
   const surface=host.querySelector('.d-orbit-surface');
   const status=host.querySelector('[role=status]');
   const canvas=document.createElement('canvas');
@@ -13,9 +10,8 @@ export function openUnitOrbit(host,floor,end,pose,signal,onError){
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,90);
   const pointers=new Map();
   let unit,light,ground,observer,frame=0,closed=false;
-  const side=end===5||end===6?-1:1;
+  const end=Number(plan.final),side=end===5||end===6?-1:1;
   const initial={yaw:side*Math.PI/2,pitch:1.18,zoom:1};
-  if(!Number.isFinite(pose.yaw))Object.assign(pose,initial);
   const clamp=T.MathUtils.clamp;
   const dispose=()=>{
     if(closed)return;
@@ -25,7 +21,7 @@ export function openUnitOrbit(host,floor,end,pose,signal,onError){
     if(!renderer.getContext().isContextLost())renderer.forceContextLoss();
     canvas.remove();
   };
-  const failed=()=>{if(!closed){dispose();onError();}};
+  const failed=reason=>{if(!closed){dispose();onError(reason);}};
   signal.addEventListener('abort',dispose,{once:true});
   canvas.addEventListener('webglcontextlost',failed,{signal});
   try{
@@ -37,7 +33,22 @@ export function openUnitOrbit(host,floor,end,pose,signal,onError){
     renderer.shadowMap.type=T.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate=false;
     scene.background=new T.Color(0xf4f3ed);
-    unit=createSection(floor,0,{unitEnd:end});
+    if(plan.rooms===2){
+      const {createTwoBedroomModel}=await import('./two-bedroom-model.js');
+      if(signal.aborted)return;
+      unit=await createTwoBedroomModel(end,plan.texture,signal);
+      if(signal.aborted){unit.destroy();return;}
+      initial.pitch=1.1;
+    }else{
+      const {createSection}=await import('./section.js?v=95');
+      if(signal.aborted)return;
+      unit=createSection(plan.floor,0,{unitEnd:end});
+    }
+    const homePose=()=>{
+      if(plan.rooms===2)initial.yaw=unit.group.userData.orbitYaw+(surface.clientHeight>surface.clientWidth?Math.PI/2:0)-.14;
+      return initial;
+    };
+    if(!Number.isFinite(pose.yaw))Object.assign(pose,homePose());
     scene.add(unit.group);
     unit.group.traverse(object=>{if(object.isMesh)object.receiveShadow=true;});
     const bounds=new T.Box3().setFromObject(unit.group,true);
@@ -87,7 +98,7 @@ export function openUnitOrbit(host,floor,end,pose,signal,onError){
         case 'orbit-right':rotate(Math.PI/8,0);break;
         case 'orbit-in':zoomBy(1.25);break;
         case 'orbit-out':zoomBy(.8);break;
-        case 'orbit-reset':Object.assign(pose,initial);update();break;
+        case 'orbit-reset':Object.assign(pose,homePose());update();break;
         default:return false;
       }
       return true;
@@ -123,5 +134,5 @@ export function openUnitOrbit(host,floor,end,pose,signal,onError){
     const release=e=>{pointers.delete(e.pointerId);if(!pointers.size)canvas.classList.remove('moving');};
     for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,release,{signal});
     observer=new ResizeObserver(update);observer.observe(surface);draw();
-  }catch{failed();}
+  }catch{failed('model');}
 }

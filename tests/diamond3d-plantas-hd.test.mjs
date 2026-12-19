@@ -4,6 +4,9 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {plans} from '../diamond3d/catalog.js';
+import {orbitPlan} from '../diamond3d/media.js';
+import {widePlans} from '../diamond3d/two-bedroom-wide.js';
+import {tallPlans} from '../diamond3d/two-bedroom-tall.js';
 
 const root = new URL('../', import.meta.url);
 const proposal = {};
@@ -66,4 +69,29 @@ test('os oito finais de um quarto têm renders próprios, separados das plantas 
     imagens.add(createHash('sha256').update(bytes).digest('hex'));
   }
   assert.equal(imagens.size,8);
+});
+
+test('cada modelo de dois quartos usa o PNG aprovado para aquele final e seu traçado nativo',()=>{
+  const api={proposal:proposal.DiamondProposta},models={...widePlans,...tallPlans};
+  const approved=aprovadas.filter(([key])=>key.endsWith('-2'));
+  assert.deepEqual(Object.keys(models).sort(),approved.map(([key])=>key.slice(0,2)).sort());
+  for(const [key,width,height] of approved){
+    const final=key.slice(0,2),asset=plans[key],model=models[final],u={floor:4,final};
+    assert.deepEqual([model.width,model.height],[width,height]);
+    const orbit=orbitPlan(api,u,2,asset);
+    assert.equal(orbit.texture,api.proposal.urlPlantaPublicada('diamond-2q-'+final));
+    assert.equal(orbit.rooms,2);
+    const mattresses=model.solids.filter(({polygon,kind})=>{
+      if(kind!=='bed')return false;
+      const area=Math.abs(polygon.reduce((a,[x,y],i)=>{const [nx,ny]=polygon[(i+1)%polygon.length];return a+x*ny-y*nx;},0))/2;
+      return area/model.pixelsPerMeter**2>.6;
+    });
+    assert.equal(mattresses.length,2,'Dois colchões próprios no final '+final);
+    assert.ok(model.solids.every(solid=>solid.height>0&&solid.polygon.length>=3));
+    assert.equal(orbitPlan(api,{...u,floor:14},2,asset),null);
+    assert.equal(orbitPlan(api,u,2,{fileId:'outra-planta',alternate:asset}),null);
+    assert.equal(orbitPlan(api,u,2,plans[final+'-1']),null);
+    assert.equal(orbitPlan({...api,portable:true},u,2,asset),null);
+  }
+  assert.equal(orbitPlan(api,{floor:4,final:'02'},2,plans['02-2']),null);
 });

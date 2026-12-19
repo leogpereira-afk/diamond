@@ -1,5 +1,5 @@
 import {amount,eligible,schedule,time,daylight,solar} from './domain.js';
-import {apartmentView} from './media.js';
+import {apartmentView} from './media.js?v=95';
 import {btn,tool,icon,back,status,kind,area,badge,floor,name,rooms,resultLabel} from './ui.js';
 
 const cash=(a,v)=>v?a.fmt(v, v%1 ? 2 : 0):'Sob consulta';
@@ -36,13 +36,23 @@ export function inventory(api,s,units,issues){
 export function floorSection(api,s,floorUnits,floors){
   const rows=floorUnits.filter(u=>u.match).sort((a,b)=>a.number.localeCompare(b.number));
   const count=(rows.length<floorUnits.length?rows.length+' de ':'')+resultLabel(floorUnits.length);
+  const sold=floorUnits.filter(u=>kind(u)==='sold');
+  const unknown=floorUnits.filter(u=>kind(u)==='unknown').length;
+  const hidden=sold.filter(u=>!u.match).map(u=>u.number).sort();
+  const salesLabel=unknown||!floorUnits.length?(sold.length===1?'venda informada':'vendas informadas'):
+    sold.length===1?'vendida no andar':'vendidas no andar';
   return `<section class="d-section-panel" data-floor="${s.sectionFloor??''}" aria-label="Unidades do pavimento">
     <div class="d-section-top">${btn('section-exit','Voltar à fachada','back','d-link')}<span>${icon('layers')} Corte do edifício</span></div>
     <div class="d-section-select"><label for="d-section-floor">Pavimento</label>
       <select id="d-section-floor" ${floors.length?'':'disabled'}>${options(floors.map(n=>[n,n+'º andar']),s.sectionFloor)}</select>
     </div>
     <div class="d-section-count"><b>Unidades do andar</b><span>${count}</span></div>
-    <div class="d-section-rows">${rows.map(u=>`<article class="d-section-row">
+    <div class="d-floor-sales${sold.length?' has-sales':''}">
+      <strong>${sold.length} ${salesLabel}</strong>
+      ${unknown?`<span>${resultLabel(unknown)} em atualização</span>`:''}
+      ${hidden.length?`<span class="d-hidden-sales">${hidden.length===1?'Vendida oculta':'Vendidas ocultas'} pelos filtros · ${hidden.map(n=>api.esc(n)).join(', ')}</span>`:''}
+    </div>
+    <div class="d-section-rows">${rows.map(u=>`<article class="d-section-row" data-status="${kind(u)}">
       ${pick(api,u,'d-section-unit',`<span><strong>${api.esc(u.number)}</strong><small>${area(u)}</small></span>${badge(u)}`)}
       ${btn('section-plan','Planta','map','d-section-plan',`data-id="${api.esc(u.id)}" aria-label="Ver planta da unidade ${api.esc(u.number)}"`)}
     </article>`).join('')}</div>
@@ -78,7 +88,7 @@ export function details(a,s,u,units,changed){
   const perspective=apartmentView(u,q);
   const others=units.filter(x=>x.id!==u.id&&x.status==='Disponível'&&!x.pending&&x.ready);
   const related=(title,arr)=>!arr.length?'':`<div class="d-related"><strong>${title}</strong><div>${arr.slice(0,5).map(x=>pick(a,x,'',x.number)).join('')}</div></div>`;
-  return `<div class="d-line">${back(s.sectionFloor?s.sectionFloor+'º andar':'Unidades')}${badge(u)}</div>
+  return `<div class="d-line${s.sectionFloor?' d-section-detail':''}">${back(s.sectionFloor?s.sectionFloor+'º andar':'Unidades')}${badge(u)}</div>
     <div class="d-title"><h2>${name(u)}</h2>${s.sectionFloor?'':tool('locate','Localizar na fachada','pin')}</div>
     <div class="d-attrs">${info('Pavimento',floor(u))}${info('Área',area(u))}${u.floor?info('Final',u.final):''}${info('Vagas',u.parking)}</div>
     <div class="v-choices">${rooms(u,q)}${u.floor>=4&&u.floor<=13?btn('layouts','<span>Comparar</span>','compare','v-compare','aria-label="Comparar plantas"'):''}</div>
