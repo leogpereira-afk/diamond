@@ -368,3 +368,8 @@
 @media(max-width:350px){
   .espelho-3d button{font-size:13px;gap:5px;padding:8px 4px}
 }
+
+@media (max-width: 420px) {
+  .diamond-ui .cad-views { display: flex; flex-wrap: wrap; gap: 2px; }
+  .diamond-ui .cad-views a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
+}

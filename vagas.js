@@ -58,19 +58,36 @@ function abrirModal({ titulo, corpo, acoes = [], largo = false, aoFechar = null,
     if (e.target.hasAttribute('data-fechar')) fecharModal();
   });
   document.body.appendChild(fundo);
-  _modalAberto = { fundo, aoFechar, semFechar };
+  _modalAberto = { fundo, aoFechar, semFechar, origem: document.activeElement };
+  if (fundo.querySelector('#vgForm')) {
+    const ficha = _modalAberto;
+    ficha.rota = location.hash;
+    const marcar = () => { ficha.editada = true; };
+    fundo.addEventListener('input', marcar);
+    fundo.addEventListener('change', marcar);
+  }
   const primeiro = fundo.querySelector('input,select,textarea');
-  if (primeiro && window.innerWidth > 900) setTimeout(() => primeiro.focus(), 60);
+  const alvo = primeiro && window.innerWidth > 900 ? primeiro : fundo.querySelector('[data-fechar],button');
+  if (alvo) setTimeout(() => { if (_modalAberto?.fundo === fundo) alvo.focus(); }, 60);
   return fundo;
 }
 
 function fecharModal() {
   if (!_modalAberto) return;
-  const { fundo, aoFechar } = _modalAberto;
+  const { fundo, aoFechar, origem } = _modalAberto;
   tirarDaPilha(fundo);
   fundo.remove();
   if (aoFechar) aoFechar();
+  if (!_modalAberto && origem?.isConnected) origem.focus?.({preventScroll:true});
 }
+
+// A ficha aberta por um link da venda não deve cobrir a tela de retorno.
+// Preservar a edição, a confirmação em curso e a pilha de diálogos.
+window.addEventListener?.('hashchange', () => {
+  const ficha = _modalAberto;
+  if (!ficha?.rota || ficha.rota === location.hash || ficha.editada || ficha.semFechar || _pilhaModais.length) return;
+  if (!ficha.fundo.querySelector('footer .primario:disabled')) fecharModal();
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && _modalAberto && !_modalAberto.semFechar) fecharModal();
@@ -125,7 +142,7 @@ function tirarDaPilha(fundo) {
   }
   function badge(v){return '<span class="vg-badge vg-'+v.situacao+'">'+esc(txtStatus(v))+'</span>';}
   function botaoVaga(v,row,col,visivel){return `<button class="vg-slot vg-${v.situacao}${visivel?'':' vg-dim'}" data-vaga="${v.codigo}" style="grid-row:${row+1};grid-column:${col?3:1}" aria-label="${esc(v.codigo+', '+txtStatus(v)+', '+(v.apartamento||'sem apartamento'))}"><span><b>${v.codigo}</b>${v.vencida?' ⏱':v.alertas.length?' !':''}</span><small>${esc(v.apartamento||txtStatus(v))}</small></button>`;}
-  function mapa(vs,id){const porId=new Map(vs.map(v=>[v.numero,v])),ok=new Set(selecionadas(vs).map(v=>v.codigo));return `<div class="vg-plan" style="--vg-linhas:${V.LINHAS[id].length}"><div class="vg-corredor">CIRCULAÇÃO</div>${V.LINHAS[id].flatMap((r,y)=>r.map((n,x)=>n?botaoVaga(porId.get(n),y,x,ok.has(V.codigo(n))):'')).join('')}</div>`;}
+  function mapa(vs,id){const porId=new Map(vs.map(v=>[v.numero,v])),ok=new Set(selecionadas(vs).map(v=>v.codigo));return `<div class="vg-plan" style="--vg-linhas:${V.LINHAS[id].length}"><div class="vg-corredor">CIRCULAÇÃO</div>${V.LINHAS[id].flatMap((r,y)=>r.map((n,x)=>n && porId.has(n)?botaoVaga(porId.get(n),y,x,ok.has(V.codigo(n))):'')).join('')}</div>`;}
   function listaHTML(vs){return `<div class="tabela-wrap"><table class="tabela vg-table"><thead><tr><th>Vaga / piso</th><th>Apartamento</th><th>Cliente / proprietário</th><th>Situação</th><th>Contrato</th><th>Prazo da reserva</th><th></th></tr></thead><tbody>${vs.map(v=>`<tr><td><b>${v.codigo}</b><small>${esc(V.PISOS[v.piso].nome)}</small></td><td>${esc(v.apartamento||'—')}</td><td>${esc(v.cliente||'—')}</td><td>${badge(v)}</td><td>${esc(v.contrato||'—')}</td><td>${data(v.expiracao)}${v.vencida?'<small class="vg-danger">Reserva vencida</small>':''}</td><td><button class="btn pequeno" data-vaga="${v.codigo}">Abrir</button></td></tr>`).join('')}</tbody></table></div>`;}
   function desenhar(el){
     if(!el||!ativa())return;
