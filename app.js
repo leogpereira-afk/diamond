@@ -619,7 +619,8 @@
     if (plantaId && STORE.unidadePorId(plantaId)?.status === 'Vendido') return;
     const origem = plantaId ? 'planta-un-'+plantaId : startVisit || retorno?.origem === 'apresentar-3d' ? 'apresentar-3d' : 'ver-3d';
     const carga = {origem}, scope = escopo3d();
-    const listaTop = window.scrollY;
+    const janela = document.getElementById?.('janela-diamond') || window;
+    const listaTop = janela.scrollTop ?? window.scrollY;
     carga3d = carga;
     atualizarBotoes3d();
     let timer;
@@ -641,11 +642,11 @@
           const acionador = document.getElementById(origem);
           if (!plantaId) { acionador?.focus({preventScroll:true}); return; }
           const destino = [document.getElementById('planta-un-'+ultima), acionador, $('#f-busca')].find(el=>el?.getClientRects().length);
-          window.scrollTo({top:listaTop,behavior:'instant'});
+          janela.scrollTo({top:listaTop,behavior:'instant'});
           destino?.focus({preventScroll:true});
           const posicao=destino?.getBoundingClientRect();
           const topo=$('#topo')?.getBoundingClientRect().bottom||0;
-          if (posicao && (posicao.top<topo || posicao.bottom>innerHeight)) destino.scrollIntoView({block:'center',behavior:'instant'});
+          if (posicao && (posicao.top<topo || posicao.bottom>(janela.getBoundingClientRect?.().bottom ?? innerHeight))) destino.scrollIntoView({block:'center',behavior:'instant'});
         },
         simulate:(id,q,snapshot)=>{
           const u=STORE.unidadePorId(id);
@@ -4490,7 +4491,7 @@
         catch (_) { /* A navegação pelo link do Espelho continua disponível. */ }
       }
     }
-    sim=null; render(); window.scrollTo(0, 0);
+    sim=null; render(); (document.getElementById?.('janela-diamond') || window).scrollTo(0, 0);
   });
   window.addEventListener('diamond:acesso-comercial', () => {
     fechar3d();volta3d=null;

@@ -186,7 +186,7 @@
         dialog.querySelector('.precos-dialog-erro').textContent='';
         try{
           const r=await STORE.aplicarTabelaPrecos({...dados,token:p.token,operacaoId});
-          ultimoSalvo=r.historico || {id:r.cfg.tabelaId};dialog.close();dialog.remove();salvo();window.scrollTo({top:0,behavior:'smooth'});
+          ultimoSalvo=r.historico || {id:r.cfg.tabelaId};dialog.close();dialog.remove();salvo();(document.getElementById?.('janela-diamond') || window).scrollTo({top:0,behavior:'smooth'});
         }catch(e){
           dialog.querySelector('.precos-dialog-erro').textContent=e.status===409?`${e.message} Volte e confira uma nova prévia.`:e.message;
           dialog.querySelectorAll('button').forEach(b=>b.disabled=false);
