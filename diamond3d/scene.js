@@ -1,13 +1,19 @@
 import * as T from './vendor/three.module.min.js'
-import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=100'
-import {facadeMarks} from './diamond-marks.js?v=100'
-import {finishes,horizonVisible} from './finishes.js?v=100'
-import {createSection} from './section.js?v=100'
+import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=103'
+import {facadeMarks} from './diamond-marks.js?v=103'
+import {finishes,horizonVisible} from './finishes.js?v=103'
+import {createSection} from './section.js?v=103'
+import {streetDetails,streetParts,luminaires} from './street.js?v=103'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
 const direction=(az,el)=>vector(Math.sin(az*rad)*Math.cos(el*rad),Math.sin(el*rad),-Math.cos(az*rad)*Math.cos(el*rad))
 const lime=0xefff52
+
+export function nightGlass(unit,filtered,match){
+  if(unit?.status==='Vendido')return 0xffc679
+  return filtered&&!match?0x091524:0x1d3344
+}
 
 export function createScene(container,{onPick,onPreview,onError,onMove,onSpinChange}={}){
   let gl
@@ -38,11 +44,12 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
   key.shadow.normalBias=.032
   key.shadow.bias=-.00010
   const cells=manifest(), batches=new Map(), groups=new Map(), proxy=[]
-  const cube=new T.BoxGeometry(), sphere=new T.IcosahedronGeometry(.5,1)
-  const round=new T.CylinderGeometry(.5,.5,1,14), frond=new T.SphereGeometry(.5,12,5)
+  const cube=new T.BoxGeometry(), sphere=new T.IcosahedronGeometry(.5,2)
+  const round=new T.CylinderGeometry(.5,.5,1,14), frond=new T.SphereGeometry(.5,22,7)
   // Prisma triangular com a cumeeira no eixo Z, normalizado como os volumes dos lotes.
   const roof=new T.CylinderGeometry(.5,.5,1,3).rotateX(-Math.PI/2).translate(0,-.125,0).scale(2/Math.sqrt(3),4/3,1)
-  const parts={leaf:sphere,round,palm:frond,roofs:roof}
+  const urban=streetParts()
+  const parts={leaf:sphere,round,palm:frond,roofs:roof,...urban}
   const verts=sphere.attributes.position
   for(let i=0;i<verts.count;i++){
     const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
@@ -52,8 +59,10 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
   }
   const blades=frond.attributes.position
   for(let i=0;i<blades.count;i++){
-    const x=blades.getX(i)
-    blades.setY(i,blades.getY(i)*.12+.6*(1-4*x*x)-x*.32)
+    const x=blades.getX(i),z=blades.getZ(i)
+    const tip=x+.5
+    blades.setY(i,blades.getY(i)*.069+.59*(1.-4*x*x)-x*.32-.23*Math.abs(z)-.22*tip**3)
+    blades.setZ(i,z*(1.12-.77*tip))
   }
   frond.computeVertexNormals()
   const scratch=new T.Object3D()
@@ -67,10 +76,11 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
   const buildingCounts=new Map([...batches].map(([kind,rows])=>[kind,rows.length]))
   const cutContext={value:0},contextTone={value:new T.Color()}
   landscape(box)
+  streetDetails(box)
   for(const [kind,rows] of batches){
     const material=surface(kind)
     finish.apply(material,kind)
-    if(['ground','garden','blocks','roofs','city','horizon','leaf','round','palm'].includes(kind)){
+    if(!buildingCounts.has(kind)||['ground','garden','leaf','round','palm'].includes(kind)){
       const setup=material.onBeforeCompile
       material.customProgramCacheKey=()=>kind+'-section-context'
       material.onBeforeCompile=shader=>{
@@ -84,7 +94,7 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     }
     const mesh=new T.InstancedMesh(parts[kind]||cube,material,rows.length)
     mesh.name=kind
-    mesh.castShadow=!['ground','window','shopglass','rail','water','horizon','accent','blocks','roofs'].includes(kind)
+    mesh.castShadow=!['ground','window','shopglass','rail','water','horizon','accent','blocks','roofs','street','runningLight','borderPlant'].includes(kind)
     mesh.receiveShadow=kind!=='window'&&kind!=='shopglass'
     rows.forEach(({x,y,z,w,h,d,color,rot},i)=>{
       scratch.position.set(x,y,z)
@@ -98,7 +108,8 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     world.add(mesh)
   }
   const signage=facadeMarks()
-  world.add(signage.group)
+  const lights=luminaires()
+  world.add(signage.group,lights)
   const shopCenter=vector(.9,1.6,24.6)
   let fittings=null
   function showFittings(visible){
@@ -319,7 +330,8 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
       else if(camera.view?.enabled)camera.clearViewOffset()
       const target=vector(x,y,z)
       camera.position.copy(direction(azimuth,elevation)).multiplyScalar(distance).add(target)
-      showFittings(!section&&camera.position.z>20&&camera.position.distanceToSquared(shopCenter)<76**2)
+      showFittings(!section&&camera.position.z>20&&camera.position.distanceToSquared(shopCenter)<110**2)
+      lights.visible=state.night&&!section&&!departingSection
       camera.lookAt(target)
       section?.scaleLabels(camera,w,h)
       world.fog.near=Math.max(48,distance+6)
@@ -348,18 +360,19 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
   }
   function updateColors(){
     const night=state.night, active=state.available||state.units.some(u=>u.match===false)
-    finish.setFilter(active)
+    finish.setFilter(active&&!night)
     for(const kind of ['window','rail']){
       const mesh=groups.get(kind)
       batches.get(kind).forEach(({color,number},i)=>{
         const u=byNumber.get(number), match=u&&u.match!==false&&(!state.available||(u.status==='Disponível'&&!u.pending))
         const tinted=new T.Color(color).multiplyScalar(.72+(i*97%13)/23)
-        if(night)tinted.setHex(u?.status==='Vendido'?0xffc679:0x1d3344)
-        if(active&&match){
-          const accent=u.pending||u.status==='Reservado'?0xf8b641:u.status==='Vendido'?(night?0xffca7a:0xe77562):u.status==='Disponível'?0x99db83:0xb5bfc8
+        // No escuro o vermelho máximo é reservado à janela vendida. Um filtro
+        // só escurece as demais unidades, sem converter uma reserva em luz.
+        if(night)tinted.setHex(nightGlass(u,active,match))
+        else if(active&&match){
+          const accent=u.pending||u.status==='Reservado'?0xf8b641:u.status==='Vendido'?0xe77562:u.status==='Disponível'?0x99db83:0xb5bfc8
           tinted.setHex(accent)
-        }
-        if(active&&!match&&!(night&&u?.status==='Vendido'))tinted.multiplyScalar(.52)
+        }else if(active)tinted.multiplyScalar(.52)
         mesh.setColorAt(i,tinted)
       })
       mesh.instanceColor.needsUpdate=true
@@ -386,9 +399,9 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     const sunUp=clamp(s.altitude/20,0,1)
     key.position.copy(direction(s.azimuth,Math.max(.1,s.altitude))).multiplyScalar(107).add(key.target.position)
     finish.setLight(n,direction(s.azimuth,s.altitude))
-    key.intensity=n ? .92 : 2.47*sunUp
+    key.intensity=n ? 1.10 : 2.72*sunUp
     key.color.setHex(n?0x91b2eb:s.altitude<18?0xffc383:0xffe4c6)
-    sky.intensity=n ? .77 : .92+sunUp*.56
+    sky.intensity=n ? .72 : .92+sunUp*.48
     sky.color.setHex(n?0x7391ca:0xdcedff)
     sky.groundColor.setHex(n?0x61546d:0xbdb5b4)
     world.fog.color.setHex(n?0x232f44:0xb4c4cf)
@@ -432,6 +445,13 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     home=false
     if(state.spin&&!stopped){state.spin=false;stopped=true;onSpinChange?.(false)}
   }
+  // Na tomada de rua, o olhar sobe a partir da altura do pedestre.
+  // Limite pela altura do observador, também ao afastar a câmera com pinça.
+  function tiltLimit(pose){
+    if(section)return 30
+    if(pose.y>7||Math.hypot(pose.x,pose.z)<21)return 1
+    return Math.asin(clamp((1.54-pose.y)/pose.distance,-.24,1))/rad
+  }
   function fly(to,instant=false,duration=440,done,stage){
     clearPreview()
     stop()
@@ -439,8 +459,8 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     sectionFramed=false
     const end={...cam}
     for(const k of Object.keys(cam))if(Number.isFinite(to?.[k]))end[k]=to[k]
-    end.elevation=clamp(end.elevation,1,86)
     end.distance=clamp(end.distance,section?6:7,250)
+    end.elevation=clamp(end.elevation,tiltLimit(end),86)
     const turn=T.MathUtils.euclideanModulo(end.azimuth-cam.azimuth+180,360)-180
     if(instant||reduced.matches||paused){cam=end;done?.()}
     else{
@@ -460,7 +480,11 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
       return true
     }
     // A perspectiva arquitetônica vê a placa do hall e o interior da loja na mesma tomada.
-    if(ground)fly({azimuth:164,elevation:1.5,distance:Math.max(22,32/camera.aspect),x:-.6,y:3.55,z:26})
+    if(ground){
+      const distance=Math.max(23.4,34.6/camera.aspect)
+      const y=Math.max(4.08,.173*distance-1.)
+      fly({azimuth:168,elevation:Math.asin((2.58-y)/distance)/rad,distance,x:-.48,y,z:26})
+    }
     else if(id==='pool')fly({azimuth:98,elevation:74,distance:31*portrait,x:2.12,y:42.43,z:-1.88})
     else if(id==='sun')fly({azimuth:223,elevation:46,distance:Math.max(134,fit().distance*1.3),x:0,y:12,z:0})
     else if(c){
@@ -602,7 +626,7 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
       span=next
     }else{
       orbit((curr.x-old.x)*.34)
-      cam.elevation=clamp(cam.elevation+(curr.y-old.y)*.19,section?30:1,85)
+      cam.elevation=clamp(cam.elevation+(curr.y-old.y)*.19,tiltLimit(cam),85)
       request()
     }
   })
@@ -625,7 +649,7 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     else if(e.key==='+'||e.key==='-')zoom(e.key==='+'?1.18:1/1.18)
     else{
       orbit(e.key==='ArrowRight'?10:e.key==='ArrowLeft'?-10:0)
-      cam.elevation=clamp(cam.elevation+(e.key==='ArrowUp'?5:e.key==='ArrowDown'?-5:0),section?30:1,85)
+      cam.elevation=clamp(cam.elevation+(e.key==='ArrowUp'?5:e.key==='ArrowDown'?-5:0),tiltLimit(cam),85)
       request()
     }
   })
@@ -646,6 +670,11 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
   resize()
   updateColors()
   light()
+  const compact=window.innerWidth<780||gl.capabilities.maxTextureSize<4096||navigator.connection?.saveData
+  finish.loadHorizon(compact?2048:4096,()=>{
+    groups.get('horizon').visible=false
+    request()
+  })
   function reset(){
     if(section){fly(sectionView());sectionFramed=true}
     else{fly(fit());home=framed=true}
@@ -668,6 +697,10 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
         m.material.dispose()
       }
       signage.dispose()
+      lights.dispose()
+      lights.material.dispose()
+      lights.geometry.dispose()
+      for(const geometry of Object.values(urban))geometry.dispose()
       for(const mesh of fittings?.children||[])mesh.dispose()
       finish.dispose()
       for(const r of [cube,sphere,round,frond,roof,edges,markerMat,lineOnly,borderMat,previewMat,previewBorder,key.shadow,gl])r.dispose()
@@ -680,10 +713,10 @@ function landscape(box){
   box(0,-.49,0,730,.6,730,0xb4b4aa,'ground')
   box(0,-.12,0,490,.24,61,0xc4c2bc,'ground')
   for(const s of [-1,1]){
-    box(0,-.186,s*35.7,490,.02,10.25,0x5a6066,'ground')
+    box(0,-.186,s*35.7,490,.02,10.25,0x50545a,'ground')
     box(0,-.095,s*30.51,490,.18,.23,0xd6d2c6,'ground')
     box(0,-.169,s*30.81,150,.018,.36,0x777770,'ground')
-    for(let j=-19;j<=19;j++)box(j*5,-.172,s*35.7,2.5,.015,.11,0xf4f0df,'ground')
+    for(let j=-19;j<=19;j++)if(Math.abs(j)!==5)box(j*5,-.168,s*35.7,2.77,.015,.124,0xe5dfbf,'ground')
   }
   const plaster=[0xd7d2c8,0xb9bfc0,0xd4c1af,0xc9c5ba,0xd2c9b1]
   for(const s of [-1,1]){
@@ -761,36 +794,37 @@ function landscape(box){
       box(x,.034,z,.56,.02,.56,0x5e5440,'round')
       for(let j=0;j<14;j++){
         const turn=j*2.39,reach=.43+random()*.53
-        box(x+reach*Math.cos(turn),height+Math.sin(turn*.55)*.32,z-reach*Math.sin(turn),reach*2.24,.73,.34,j%2?0x859857:0x5b784a,'palm',null,turn)
+        box(x+reach*Math.cos(turn),height+Math.sin(turn*.55)*.32,z-reach*Math.sin(turn),reach*2.24,.73,.39,j%2?0x859857:0x5b784a,'palm',null,turn)
       }
     }
   }
-  for(const s of [-1,1])for(const pos of [-25,23]){
-    const x=s*pos
-    box(x,3.6,s*30,.056,7.2,.056,0x323c43,'round')
-    box(x,7.18,s*30.7,.087,.094,1.5,0x323c43)
-    box(x,7.14,s*31.48,.36,.12,.68,0x7a8086)
-    for(let k=0;k<8;k++)box(pos+s*3,-.159,s*(31.85+.99*k),3.5,.014,.39,0xe8e5d4,'ground')
+  for(const s of [-1,1])for(const pos of [-24,24]){
+    for(let k=0;k<9;k++)box(pos,-.148,s*(31.75+.99*k),3.24,.014,.44,0xeeeade,'ground')
   }
   // Faixa plantada no hall recuado, atrás do alinhamento da vitrine.
   box(-6.57,.047,24.97,1.04,.085,4.4,0x645c4a,'garden')
   for(let i=0;i<15;i++){
-    const x=-6.88+random()*.62,z=22.91+i*.295
-    const h=.25+random()*.39
-    box(x,h*.52+.074,z,.45+random()*.28,h,.63,i%3?0x69834f:0x92a45c,'leaf',null,i)
-    if(i%3===0)for(let j=0;j<4;j++){
-      const turn=j*1.57+i
-      box(x+.14*Math.cos(turn),h*.6+.15,z-.14*Math.sin(turn),.56,.35,.12,0x98ad63,'palm',null,turn)
-    }
+    const x=-6.74+random()*.38,z=22.91+i*.295
+    const h=.69+random()*.69
+    box(x,.089,z,.82+random()*.14,h,.87,0xffffff,'lobbyPlant',null,i)
   }
-  // Bordas ajardinadas na margem oposta: três trechos descontínuos e baixos.
-  for(const x of [-28,-9,17]){
+  // Bordas ajardinadas na margem oposta: canteiros baixos, fora da circulação.
+  for(const x of [-28,-12,-2.9,6.2,15.3]){
     box(x,-.12,42.15,9.1,.16,1.42,0xa5a091,'ground')
     box(x,-.015,42.15,8.86,.09,1.20,0x7a795b,'garden')
-    for(let k=0;k<11;k++){
-      const cx=x+(k-5)*.78,cz=42.12+random()*.28,h=.23+random()*.18
-      box(cx,h*.48,cz,1.05,h,.88,k%2?0x768b53:0x8b9759,'leaf',null,k)
-      if(k%3===1)box(cx+.12,h*.88,cz+.06,.34,.13,.32,0xb97966,'leaf',null,k)
+    for(let k=0;k<33;k++){
+      const cx=x+(k-16)*.26,cz=41.96+(k%2)*.43+random()*.12,h=.46+random()*.28
+      box(cx,.025,cz,.74,h,.75,0xffffff,'borderPlant',null,k)
+    }
+  }
+  // Arborização baixa nas divisas dos lotes esquemáticos, fora das linhas de visada da loja.
+  for(const s of [-1,1]){
+    for(const z of [-25,-9,8,25]){
+      tree(s*(12.6+random()*1.6),z,Math.abs(z)>20?6.7+random()*1.8:3.5+random()*1.3)
+      for(let k=0;k<7;k++){
+        const h=.53+random()*.63
+        box(s*(8.42+k*1.5),h*.47,z+.3*random(),1.75,h,1.18,k%2?0x66804c:0x879857,'leaf',null,k*.34)
+      }
     }
   }
 }
@@ -851,6 +885,7 @@ function surfaceImage(kind,unlit){
   return canvas
 }
 function surface(kind){
+  if(kind==='borderPlant'||kind==='lobbyPlant')return new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   if(kind==='window'||kind==='accent')return new T.MeshBasicMaterial()
   if(kind==='shopglass')return new T.MeshBasicMaterial({transparent:true,depthWrite:false})
   const unlit=kind==='store'

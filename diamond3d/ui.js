@@ -46,7 +46,10 @@ export function shell(){
       <div class="d-canvas" tabindex="0" role="group" aria-label="Girar com as setas e ampliar com mais. A seleção também está disponível em Unidades."></div>
       <div class="d-wait"></div>
       <div class="d-tag">Perspectiva ilustrada</div>
-      ${btn('ground','Ver térreo','storefront','d-ground-entry','aria-controls="d-commercial-panel"')}
+      <div class="d-stage-links">
+        ${btn('ground','Ver térreo','storefront','d-ground-entry','aria-controls="d-commercial-panel"')}
+        ${btn('nearby','Proximidades','pin','d-nearby-entry','aria-controls="d-explore"')}
+      </div>
       <button type="button" class="d-showcase" data-act="album" aria-label="Galeria HD do Diamond">
         <img src="./diamond3d/media/hd/thumb/aerea.webp" alt=""><span>Galeria HD</span>${icon('expand')}
       </button>
@@ -60,6 +63,6 @@ export function shell(){
       <div class="d-handle"></div><div class="d-content" id="d-commercial-panel"></div><div class="d-footer"></div>
     </aside>
   </div>
-  <section class="d-overlay" hidden></section>
+  <section id="d-explore" class="d-overlay" hidden></section>
   <div class="d-toast" role="status"></div>`;
 }

@@ -1,0 +1,185 @@
+{
+  "attribution": "© OpenStreetMap contributors",
+  "license": "https://www.openstreetmap.org/copyright",
+  "snapshot": "2027-01-01T22:56:34Z",
+  "origin": [
+    -16.74796,
+    -43.88426
+  ],
+  "places": [
+    {
+      "osm": "node/13323286869",
+      "group": "lazer",
+      "name": "Parque Municipal Milton Prates",
+      "detail": "Acesso pela Av. Mestra Fininha",
+      "label": "Parque Milton Prates",
+      "lat": -16.752043,
+      "lon": -43.88563
+    },
+    {
+      "osm": "way/488109459",
+      "group": "lazer",
+      "name": "Praça Major Prates",
+      "detail": "Praça e comércio do bairro",
+      "lat": -16.748927,
+      "lon": -43.880203
+    },
+    {
+      "osm": "node/14031158988",
+      "group": "saude",
+      "name": "Saúde da Família Major Prates",
+      "detail": "Unidade de saúde · Rua Olímpio Prates",
+      "label": "UBS Major Prates",
+      "lat": -16.749443,
+      "lon": -43.880972
+    },
+    {
+      "osm": "node/14501705458",
+      "group": "comida",
+      "name": "Restaurante Casa Milla",
+      "detail": "Av. Pedro Augusto Veloso, 878",
+      "label": "Casa Milla",
+      "lat": -16.752902,
+      "lon": -43.88393
+    },
+    {
+      "osm": "way/1447524645",
+      "group": "lazer",
+      "name": "Arena Park",
+      "detail": "Esportes · Av. Pedro Augusto Veloso, 750",
+      "lat": -16.753207,
+      "lon": -43.883221
+    },
+    {
+      "osm": "way/1451629234",
+      "group": "lazer",
+      "name": "ParCão",
+      "detail": "Área para cães · Parque Milton Prates",
+      "lat": -16.753632,
+      "lon": -43.886818
+    },
+    {
+      "osm": "way/656221618",
+      "group": "lazer",
+      "name": "Ginásio Ana Lopes",
+      "detail": "Ginásio poliesportivo · Morada do Parque",
+      "lat": -16.754774,
+      "lon": -43.881951
+    },
+    {
+      "osm": "way/896571646",
+      "group": "compras",
+      "name": "Supermercados BH",
+      "detail": "Supermercado · Major Prates",
+      "lat": -16.755388,
+      "lon": -43.8809
+    },
+    {
+      "osm": "node/4319998171",
+      "group": "comida",
+      "name": "Padaria Luma",
+      "detail": "Rua Raul Corrêa, 648",
+      "lat": -16.73869,
+      "lon": -43.877775
+    },
+    {
+      "osm": "way/488109451",
+      "group": "lazer",
+      "name": "Praça dos Jatobás",
+      "detail": "Av. Mestra Fininha",
+      "lat": -16.735474,
+      "lon": -43.881702
+    },
+    {
+      "osm": "way/694777576",
+      "group": "lazer",
+      "name": "Parque Cândido Canela",
+      "detail": "Parque municipal · Canelas",
+      "lat": -16.745205,
+      "lon": -43.869579
+    },
+    {
+      "osm": "node/4878263226",
+      "group": "saude",
+      "name": "Drogarias Minas Brasil",
+      "detail": "Farmácia · Av. Donato Quintino",
+      "lat": -16.740227,
+      "lon": -43.870834
+    },
+    {
+      "osm": "way/158106147",
+      "group": "compras",
+      "name": "Montes Claros Shopping",
+      "detail": "Lojas, cinema e alimentação · Av. Donato Quintino, 90",
+      "lat": -16.74219,
+      "lon": -43.87036
+    },
+    {
+      "osm": "way/160635754",
+      "group": "cidade",
+      "name": "Terminal Rodoviário",
+      "detail": "Praça Presidente Tancredo Neves",
+      "label": "Rodoviária",
+      "lat": -16.742783,
+      "lon": -43.868305
+    },
+    {
+      "osm": "node/14022965562",
+      "group": "saude",
+      "name": "UPA Chiquinho Guimarães",
+      "detail": "Av. Nossa Senhora de Fátima, 2255",
+      "lat": -16.75846,
+      "lon": -43.87544
+    },
+    {
+      "osm": "way/1075941661",
+      "group": "saude",
+      "name": "Hospital Universitário Clemente de Faria",
+      "detail": "Unimontes · Av. Cula Mangabeira, 562",
+      "label": "Hospital Universitário",
+      "lat": -16.733609,
+      "lon": -43.872781
+    },
+    {
+      "osm": "way/155934408",
+      "group": "compras",
+      "name": "IBI Shopping",
+      "detail": "Av. José Corrêa Machado, 1079",
+      "lat": -16.726068,
+      "lon": -43.881364
+    },
+    {
+      "osm": "node/1682708634",
+      "group": "saude",
+      "name": "Santa Casa de Montes Claros",
+      "detail": "Hospital · Praça Honorato Alves, 22",
+      "label": "Santa Casa",
+      "lat": -16.725359,
+      "lon": -43.870256
+    },
+    {
+      "osm": "way/155933824",
+      "group": "ensino",
+      "name": "UNIFIPMoc",
+      "detail": "Centro universitário · Ibituruna",
+      "lat": -16.722157,
+      "lon": -43.881039
+    },
+    {
+      "osm": "way/155933517",
+      "group": "ensino",
+      "name": "Unimontes",
+      "detail": "Campus Professor Darcy Ribeiro · Vila Mauricéia",
+      "lat": -16.720173,
+      "lon": -43.878533
+    },
+    {
+      "osm": "way/440532045",
+      "group": "cidade",
+      "name": "Praça Doutor Carlos",
+      "detail": "Centro comercial de Montes Claros",
+      "lat": -16.723001,
+      "lon": -43.865526
+    }
+  ]
+}

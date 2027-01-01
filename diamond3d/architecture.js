@@ -56,7 +56,7 @@ export function architecture(box,cells){
   // Volume típico. A escada e os dois elevadores permanecem fora do estoque.
   box(0,(L4+R)/2,0,W,R-L4,D,ivory,'facade')
   box(0,(L4+R)/2,Z+.018,W-.17,R-L4,.057,stone,'stone')
-  box(0,L4-.14,0,W+.18,.29,D+.21,cement)
+  box(0,L4-.14,0,W+.18,.29,D+.21,cement,'soffit')
   for(const s of [-1,1]){
     box(s*1.05,(L4+R)/2,Z+.058,.52,R-L4,.04,ivory)
     box(s*(X-.1),(L4+R)/2,Z+.58,.18,R-L4,1.31,ivory)
@@ -79,7 +79,7 @@ export function architecture(box,cells){
         box(s*(X+.383),y+.543,d-Z+t*1.307,.67,.414,.044,smoke,'rail',n)
         box(s*(X+.383),y+.76,d-Z+t*1.307,.752,.045,.063,metal,'trim',n)
         box(s*(X+.72),y+.53,d-Z+t*1.307,.048,.44,.054,metal,'trim',n)
-        box(s*(X+.46),y-.113,d-Z+t*.75,.086,.024,.086,0xffecc6,'accent',n)
+        box(s*(X+.46),y-.113,d-Z+t*.75,.086,.024,.086,0xffecc6,'trim',n)
       }
     }
     if(front){
@@ -90,7 +90,7 @@ export function architecture(box,cells){
       box(bx,y-.245,Z+.595,2.19,.043,.92,oak,'trim',n)
       box(bx,y-.27,Z+.595,2.12,.024,.85,0xe6d5bf,'trim',n)
       for(const t of [-1,1]){
-        box(bx+t*.73,y-.29,Z+.585,.076,.022,.076,0xffe3a3,'accent',n)
+        box(bx+t*.73,y-.29,Z+.585,.076,.022,.076,0xffe3a3,'trim',n)
         box(bx+t*1.2,y+.61,Z+1.165,.062,1.044,.072,metal,'trim',n)
       }
       box(bx,y+.6,Z+1.165,2.45,1,.044,0x658a98,'rail',n)
@@ -160,13 +160,17 @@ export function architecture(box,cells){
     box(s*7.37,4.34,-.28,.2,8.68,55.96,0xdad8d0,'facade')
     box(s*7.48,4.34,17.48,.045,8.68,20.6,0xa8a6a3,'stone')
     box(s*7.36,8.68,-.28,.235,.055,56.02,white)
-    for(let z=-20;z<=22;z+=7.21)box(s*2.48,8.94,z,.4,3.23,.74,ivory)
+    for(let z=-20;z<=22;z+=7.21){
+      box(s*2.48,8.94,z,.4,3.23,.74,ivory,'soffit')
+      box(s*4.18,10.29,z,.13,.039,1.16,0xffe2ac,'trim')
+    }
     for(let z=-24;z<=23;z+=2.52)box(s*5.2,7.396,z,3.87,.015,.079,0xf5d988)
     box(s*3.93,1.43,-28.26,5.81,2.83,.11,metal)
     for(let i=0;i<15;i++)box(s*3.93,.19+i*.18,-28.34,5.85,.09,.081,shade)
   }
   box(0,5.75,-28.234,14.68,5.85,.12,ivory)
   box(0,5.17,-28.33,14.68,.56,.12,shade)
+  box(0,4.87,-28.39,14.58,.046,.035,0xffdaa2,'trim')
   box(2.07,6.19,24.51,10.68,4.87,6.23,0xcdbaa7,'brick')
   box(6.22,1.88,24.51,2.21,3.82,6.23,0xcdbaa7,'brick')
   // A parede de pedra do hall recebe a marca em relevo, pelo lado interno.
@@ -184,7 +188,7 @@ export function architecture(box,cells){
   box(.92,3.76,27.72,8.35,.052,.2,0xffd48a,'accent','LOJA')
   box(.92,.128,27.69,8.35,.105,.2,0x353639,'trim','LOJA')
   for(let i=0;i<5;i++)for(const x of [-6.91,-3.77])
-    box(x,6.61,22.5+i*1.09,.088,.064,.088,0xffe9b6,'accent')
+    box(x,6.61,22.5+i*1.09,.088,.064,.088,0xffe9b6,'trim')
   for(const x of [-3.19,-1.7,-.55,.52,1.59,3.30,5.01]){
     box(x,1.49,27.635,.047,2.97,.068,metal,'trim','LOJA')
   }
@@ -195,6 +199,9 @@ export function architecture(box,cells){
   for(let i=0;i<=6;i++)box(-3.29+i*1.42,5.57,27.9,.06,1.72,.07,metal)
   box(-5.29,7.065,24.6,4.02,.73,6.23,stone,'stone')
   box(-5.29,6.668,24.6,4.02,.086,6.23,oak,'deck')
+  box(-5.29,.028,24.67,3.98,.052,6.21,0xbfb29f,'shopfinish')
+  for(let k=0;k<21;k++)box(-7.14+.186*k,6.612,24.61,.15,.058,6.18,0x835234,'soffit')
+  for(const x of [-6.93,-3.73])box(x,.068,24.73,.026,.019,5.96,0xffdb98,'trim')
   box(-5.29,8.51,27.58,4.02,.064,.064,metal)
   for(let j=0;j<25;j++)box(-7.25+j*.163,7.963,27.58,.036,1.1,.044,metal)
   box(-5.29,3.3,21.68,4.11,6.6,.19,smoke,'window')
@@ -237,8 +244,9 @@ export function shopFittings(piece){
     }
   }
   for(const x of [-1.75,1.65,3.64]){
-    piece(x,3.22,23.73,.014,.53,.014,dark)
-    piece(x,2.90,23.73,.34,.14,.34,brass,'round')
-    piece(x,2.826,23.73,.29,.012,.29,0xffe3ac,'round')
+    piece(x,3.05,23.73,.018,.85,.018,dark)
+    piece(x,2.67,23.73,.22,.15,.22,brass,'round')
+    piece(x,2.59,23.73,.38,.065,.38,dark,'round')
+    piece(x,2.53,23.73,.31,.072,.31,0xffe3ac,'round')
   }
 }
