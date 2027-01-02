@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.min.js'
-import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=103'
-import {facadeMarks} from './diamond-marks.js?v=103'
-import {finishes,horizonVisible} from './finishes.js?v=103'
-import {createSection} from './section.js?v=103'
-import {streetDetails,streetParts,luminaires} from './street.js?v=103'
+import {architecture,shopFittings,manifest,L4,H} from './architecture.js?v=104'
+import {facadeMarks} from './diamond-marks.js?v=104'
+import {finishes,horizonVisible} from './finishes.js?v=104'
+import {createSection} from './section.js?v=104'
+import {streetDetails,streetParts,luminaires} from './street.js?v=104'
 
 const rad=Math.PI/180, clamp=T.MathUtils.clamp
 const vector=(...xyz)=>new T.Vector3(...xyz)
@@ -291,6 +291,7 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
     else if(framed&&!motion)cam=fit(cam.azimuth,cam.elevation)
     request()
   }
+  let captureFrame=null
   function request(){
     if(!frame&&!paused&&!disposed&&!document.hidden)frame=requestAnimationFrame(draw)
   }
@@ -340,6 +341,8 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
       const canopy=groups.get('canopy')
       if(canopy.visible===roofOpen){canopy.visible=!roofOpen;gl.shadowMap.needsUpdate=true}
       gl.render(world,camera)
+      // Copiar antes de o WebGL liberar o buffer, sem reter quadros na navegação normal.
+      captureFrame?.(canvas,state.night)
       onMove?.({...cam},{spin:state.spin&&!stopped})
       if(motion||cutMotion||(state.spin&&!stopped)){
         if(dt>40&&dt<250&&quality>.65&&++slow>=12){
@@ -681,6 +684,7 @@ export function createScene(container,{onPick,onPreview,onError,onMove,onSpinCha
   }
   return {
     set,focus,zoom,reset,previewUnit,getCamera:()=>({...cam}),setCamera:(value,animate=false)=>fly(value,!animate),
+    capture(callback){captureFrame=callback;if(callback)request()},
     pause(value){paused=!!value;if(paused)clearPreview();else request()},
     destroy(){
       if(disposed)return

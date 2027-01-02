@@ -1,7 +1,7 @@
 import {amount,eligible,schedule,time,daylight,solar} from './domain.js';
-import {apartmentView,planFor} from './media.js?v=103';
+import {apartmentView,planFor} from './media.js?v=104';
 import {portfolio} from './portfolio.js';
-import {btn,tool,icon,back,status,kind,area,badge,floor,name,rooms,resultLabel} from './ui.js?v=103';
+import {btn,tool,icon,back,status,kind,area,badge,floor,name,rooms,resultLabel} from './ui.js?v=104';
 
 const cash=(a,v)=>v?a.fmt(v, v%1 ? 2 : 0):'Sob consulta';
 const label=(a,u,q)=>cash(a,amount(a,u,q));

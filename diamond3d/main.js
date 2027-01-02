@@ -1,17 +1,18 @@
 import {stock,match,stamp,eligible,solar,daylight,today,time} from './domain.js';
-import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js?v=103';
-import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection,groundPanel} from './panels.js?v=103';
-import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=103';
+import {shell,btn,tool,back as backButton,icon,name,status,resultLabel} from './ui.js?v=104';
+import {inventory,details,footer,comparison,solarPanel,angles,unitSwitcher,floorSection,groundPanel} from './panels.js?v=104';
+import {renderMedia,gallery,planFor,orbitPlan} from './media.js?v=104';
 import {facade,plans} from './catalog.js';
 import {portfolio} from './portfolio.js';
-import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=103';
-import {renderWalk} from './tour.js?v=103';
-import {renderNearby} from './nearby.js?v=103';
+import {renderVisit,renderLayouts,guideChoice,showable,lastChapter} from './visita.js?v=104';
+import {renderWalk} from './tour.js?v=104';
+import {renderNearby} from './nearby.js?v=104';
+import {videoRecorder} from './recorder.js?v=104';
 
 const style = document.createElement('link');
-style.rel='stylesheet';style.href=new URL('viewer.css?v=103',import.meta.url);document.head.append(style);
+style.rel='stylesheet';style.href=new URL('viewer.css?v=104',import.meta.url);document.head.append(style);
 const visitStyle=document.createElement('link');
-visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=103',import.meta.url);document.head.append(visitStyle);
+visitStyle.rel='stylesheet';visitStyle.href=new URL('visita.css?v=104',import.meta.url);document.head.append(visitStyle);
 const initialZoom=()=>({z:1,x:0,y:0});
 const compact=()=>matchMedia('(max-width: 860px)').matches;
 const overlays=new Set(['plan','leisure','photo','tour','view','compare','album','interior','render-plan','orbit-plan','guide','layouts','sheet','walk','nearby']);
@@ -28,11 +29,20 @@ export function openViewer(api,restore){
   const ctx=restore?.key||Math.random().toString(36).slice(2);
   const frames=restore?.frames||[];
   const s={mode:'grid',origin:'',selected:null,rooms:Object.create(null),compare:[],night:false,city:false,
-    spin:false,date:today(),minute:720,play:false,level:0,index:-1,zoom:initialZoom(),size:0,list:false,
+    spin:false,date:today(),minute:720,play:false,level:0,index:-1,zoom:initialZoom(),size:0,list:false,panelClosed:false,
     comparedRooms:Object.create(null),zooms:Object.create(null),browsePlans:false,sectionFloor:null,...restore?.s};
   let theater=false;
   const expanded=matchMedia('(max-width:860px) and (min-height:541px)');
-  const syncStage=()=>{$('.d-stage').inert=expanded.matches&&s.size===2;};
+  // No retrato, a alça da ficha inferior continua controlando os três tamanhos.
+  const syncStage=()=>{
+    const toggle=action('panel'),closed=!expanded.matches&&s.panelClosed
+    $('.d-stage').inert=expanded.matches&&s.size===2
+    $('aside').hidden=closed
+    toggle.hidden=expanded.matches
+    toggle.setAttribute('aria-expanded',String(!closed))
+    toggle.title=(closed?'Expandir':'Recolher')+' painel lateral'
+    toggle.setAttribute('aria-label',toggle.title)
+  };
   expanded.addEventListener('change',syncStage,{signal});
   function restoreButton(root,data){
     if(!data?.act)return false;
@@ -80,16 +90,19 @@ export function openViewer(api,restore){
     $('.d-toast').textContent=msg;clearTimeout(toastTimer);
     toastTimer=setTimeout(()=>{$('.d-toast').textContent='';},3600);
   };
+  const recording=videoRecorder(dialog,notice,signal);
   const updateHistory=()=>history.pushState({d3:ctx,depth:frames.length+1},'',location.href);
   function push(mode,trigger=document.activeElement){
     if(s.mode==='guide')s.guide.playing=false;
     frames.push({mode:s.mode,origin:s.origin,selected:s.selected,size:s.size,level:s.level,index:s.index,sectionFloor:s.sectionFloor,
-      camera:scene?.getCamera(),scroll:panel.scrollTop,zoom:s.zoom,button:{...trigger?.dataset},
+      camera:scene?.getCamera(),scroll:panel.scrollTop,zoom:s.zoom,button:{...trigger?.dataset},panelClosed:s.panelClosed,
       layerScroll:layer.scrollTop,night:s.night,filters:mode==='ground'?{...f}:null});
+    if(!overlays.has(mode))s.panelClosed=false;
     s.mode=mode;s.spin=false;s.play=false;s.zoom=initialZoom();s.index=-1;
     updateHistory();panel.scrollTop=0;
   }
   function exit(){
+    if(recording.finish())return;
     if(waiting)return;waiting=true;
     if(history.state?.d3===ctx) history.go(-history.state.depth);
     else api.close(s.selected);
@@ -102,7 +115,10 @@ export function openViewer(api,restore){
   window.addEventListener('popstate',e=>{
     waiting=false;
     if(location.hash && location.hash!=='#/home')return;
-    if(e.state?.d3!==ctx){api.close(s.selected);return;}
+    if(e.state?.d3!==ctx){
+      if(recording.finish()){updateHistory();return;}
+      api.close(s.selected);return;
+    }
     const depth=e.state.depth, wasInSection=!!s.sectionFloor;
     if(depth>frames.length+1){history.back();return;}
     let prev;
@@ -112,12 +128,13 @@ export function openViewer(api,restore){
       if(s.mode==='sun')s.night=prev.night;
       const index=s.mode==='photo'?s.index:prev.index;
       const level=s.mode==='photo'?s.level:prev.level;
-      Object.assign(s,{mode:prev.mode,origin:prev.origin,size:prev.size,selected:prev.selected,level,index,
+      Object.assign(s,{mode:prev.mode,origin:prev.origin,size:prev.size,selected:prev.selected,level,index,panelClosed:!!prev.panelClosed,
         zoom:prev.zoom,spin:false,play:false,sectionFloor:prev.sectionFloor??null});
     }
     if(!prev)return;
     clearUnavailableSelection();
     const picker=returningToPicker;returningToPicker=false;
+    if(picker)s.panelClosed=false;
     if(picker&&s.mode==='grid'){
       s.browsePlans=true;
       if(compact())s.size=2;
@@ -256,7 +273,7 @@ export function openViewer(api,restore){
     $('.d-handle').innerHTML=showFloor?`${btn('section-exit','Voltar à fachada','back','d-link')}
       ${btn('size',`<strong>${title}</strong> <span>${sub}</span>`,s.size?'down':'up','','aria-expanded="'+!!s.size+'"')}`:
       `${s.size && (u||showSun)?tool('back','Voltar','back'):''}
-        ${btn('size',`<strong>${title}</strong> <span>${sub}</span>`,s.size===2?'down':'up')}
+        ${btn('size',`<strong>${title}</strong> <span>${sub}</span>`,s.size===2?'down':'up','','aria-expanded="'+!!s.size+'" aria-controls="d-commercial-panel"')}
         ${s.size && !showSun && !s.sectionFloor ? u?tool('locate','Localizar na fachada','pin'):tool('layout',s.list?'Ver por andar':'Ver lista',s.list?'grid':'list'):''}
         ${s.size>0?tool('collapse','Recolher','down'):''}`;
     const group=s.sectionFloor?units.filter(x=>x.floor===s.sectionFloor):units;
@@ -270,7 +287,7 @@ export function openViewer(api,restore){
     return [...new Set(units.filter(u=>u.floor>0&&(!f.andar||String(u.floor)===f.andar)).map(u=>u.floor))].sort((a,b)=>a-b);
   }
   function openSection(){
-    if(s.mode==='section'){s.size=1;paint();$('#d-section-floor')?.focus({preventScroll:true});return;}
+    if(s.mode==='section'){s.panelClosed=false;s.size=1;paint();$('#d-section-floor')?.focus({preventScroll:true});return;}
     if(s.sectionFloor)return chooseUnit();
     const floors=sectionFloors();
     if(!floors.length)return notice('Selecione um pavimento de apartamentos no filtro de andar.');
@@ -320,7 +337,7 @@ export function openViewer(api,restore){
       message.hidden=false;
       message.textContent=reason==='model'?'Não foi possível carregar o apartamento. Volte à planta e tente novamente.':'O 3D está indisponível neste navegador. Use Voltar à planta para continuar.';
     };
-    import('./unit-orbit.js?v=103').then(({openUnitOrbit})=>{
+    import('./unit-orbit.js?v=104').then(({openUnitOrbit})=>{
       if(signal.aborted)return;
       return openUnitOrbit(host,plan,s.orbitCamera,signal,unavailable);
     }).catch(unavailable);
@@ -331,6 +348,7 @@ export function openViewer(api,restore){
     const active=document.activeElement,data=active?.dataset;
     if(!s.play){clearInterval(clock);clock=null;}
     const isOverlay=overlays.has(s.mode);
+    if(isOverlay)recording.finish();
     dialog.classList.toggle('d-night',s.night);
     layer.hidden=!isOverlay;$('.d-layout').inert=isOverlay;$('.d-head').inert=isOverlay;
     mediaAbort?.abort();
@@ -414,7 +432,7 @@ export function openViewer(api,restore){
       back();
     }else{
       if(s.mode!=='unit')push('unit');
-      s.selected=id;s.size=1;s.spin=false;panel.scrollTop=0;
+      s.selected=id;s.size=1;s.spin=false;s.panelClosed=false;panel.scrollTop=0;
       paint();focusAction('back');
     }
     scene?.focus(id);
@@ -425,6 +443,7 @@ export function openViewer(api,restore){
     paint();
   }
   function simulate(){
+    if(recording.finish())return;
     const u=current();
     if(!eligible(api,u)||busy||changes.has(u.id))return;
     const signature=stamp(u),q=s.rooms[u.id]||1;
@@ -455,9 +474,14 @@ export function openViewer(api,restore){
   function handle(k,el){
     const i=Number(el.dataset.i),id=el.dataset.id;
     switch(k){
+      case 'record':return recording.toggle(scene);
       case 'exit':return exit();
       case 'back':return back();
       case 'choose-unit':return chooseUnit();
+      case 'panel':
+        s.panelClosed=!s.panelClosed;
+        syncStage();
+        return;
       case 'nearby':push('nearby',el);break;
       case 'ground':
         if(s.mode!=='grid'&&s.mode!=='unit'||s.sectionFloor)return;
@@ -637,11 +661,13 @@ export function openViewer(api,restore){
   document.addEventListener('visibilitychange',()=>scene?.pause(document.hidden||overlays.has(s.mode)),{signal});
   function load(){
     clearTimeout(sceneTimer);
+    recording.finish();action('record').disabled=true;
     const target=$('.d-canvas'),wait=$('.d-wait'), token=++attempt;
     scene?.destroy();scene=null;wait.hidden=false;
     wait.innerHTML=`<img alt="Perspectiva ilustrada" src="${facade}"><div role="status">Preparando a maquete…</div>`;
     function fail(){
       if(!alive||token!==attempt)return;
+      recording.finish();action('record').disabled=true;
       attempt++;clearTimeout(sceneTimer);scene?.destroy();scene=null;
       wait.hidden=false;
       wait.querySelector('div').innerHTML='Modo foto · Selecione pelo andar '+btn('retry','Tentar de novo','rotate');
@@ -649,7 +675,7 @@ export function openViewer(api,restore){
       if(compact()&&!s.size){s.size=1;drawPanel();}
     }
     sceneTimer=setTimeout(fail,12000);
-    import(token===1?'./scene.js?v=103':'./scene.js?v=103&retry='+token).then(({createScene})=>{
+    import(token===1?'./scene.js?v=104':'./scene.js?v=104&retry='+token).then(({createScene})=>{
       if(!alive||token!==attempt)return;
       scene=createScene(target,{onPick:select,onPreview:showPreview,onError:fail,onSpinChange:v=>{s.spin=v;controls();},
         onMove:c=>{$('.d-compass i').style.transform='rotate('+(180-c.azimuth)+'deg)';}});
@@ -661,7 +687,7 @@ export function openViewer(api,restore){
       if(restore?.camera)scene.setCamera(restore.camera);
       else if(s.mode==='ground')scene.focus(null,{ground:true});
       else if(s.selected&&!s.sectionFloor)scene.focus(s.selected);
-      clearTimeout(sceneTimer);wait.hidden=true;$('.d-camera').hidden=false;controls();
+      clearTimeout(sceneTimer);wait.hidden=true;$('.d-camera').hidden=false;action('record').disabled=false;controls();
     }).catch(fail);
   }
   read();

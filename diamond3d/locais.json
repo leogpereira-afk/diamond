@@ -1,7 +1,7 @@
 {
   "attribution": "© OpenStreetMap contributors",
   "license": "https://www.openstreetmap.org/copyright",
-  "snapshot": "2027-01-01T22:56:34Z",
+  "snapshot": "2027-01-02T11:15:43Z",
   "origin": [
     -16.74796,
     -43.88426
@@ -14,7 +14,8 @@
       "detail": "Acesso pela Av. Mestra Fininha",
       "label": "Parque Milton Prates",
       "lat": -16.752043,
-      "lon": -43.88563
+      "lon": -43.88563,
+      "kind": "parque"
     },
     {
       "osm": "way/488109459",
@@ -22,7 +23,8 @@
       "name": "Praça Major Prates",
       "detail": "Praça e comércio do bairro",
       "lat": -16.748927,
-      "lon": -43.880203
+      "lon": -43.880203,
+      "kind": "praca"
     },
     {
       "osm": "node/14031158988",
@@ -31,7 +33,8 @@
       "detail": "Unidade de saúde · Rua Olímpio Prates",
       "label": "UBS Major Prates",
       "lat": -16.749443,
-      "lon": -43.880972
+      "lon": -43.880972,
+      "kind": "clinica"
     },
     {
       "osm": "node/14501705458",
@@ -40,15 +43,17 @@
       "detail": "Av. Pedro Augusto Veloso, 878",
       "label": "Casa Milla",
       "lat": -16.752902,
-      "lon": -43.88393
+      "lon": -43.88393,
+      "kind": "restaurante"
     },
     {
       "osm": "way/1447524645",
-      "group": "lazer",
+      "group": "esporte",
       "name": "Arena Park",
       "detail": "Esportes · Av. Pedro Augusto Veloso, 750",
       "lat": -16.753207,
-      "lon": -43.883221
+      "lon": -43.883221,
+      "kind": "bola"
     },
     {
       "osm": "way/1451629234",
@@ -56,15 +61,17 @@
       "name": "ParCão",
       "detail": "Área para cães · Parque Milton Prates",
       "lat": -16.753632,
-      "lon": -43.886818
+      "lon": -43.886818,
+      "kind": "pet"
     },
     {
       "osm": "way/656221618",
-      "group": "lazer",
+      "group": "esporte",
       "name": "Ginásio Ana Lopes",
       "detail": "Ginásio poliesportivo · Morada do Parque",
       "lat": -16.754774,
-      "lon": -43.881951
+      "lon": -43.881951,
+      "kind": "quadra"
     },
     {
       "osm": "way/896571646",
@@ -72,7 +79,8 @@
       "name": "Supermercados BH",
       "detail": "Supermercado · Major Prates",
       "lat": -16.755388,
-      "lon": -43.8809
+      "lon": -43.8809,
+      "kind": "mercado"
     },
     {
       "osm": "node/4319998171",
@@ -80,7 +88,8 @@
       "name": "Padaria Luma",
       "detail": "Rua Raul Corrêa, 648",
       "lat": -16.73869,
-      "lon": -43.877775
+      "lon": -43.877775,
+      "kind": "padaria"
     },
     {
       "osm": "way/488109451",
@@ -88,7 +97,8 @@
       "name": "Praça dos Jatobás",
       "detail": "Av. Mestra Fininha",
       "lat": -16.735474,
-      "lon": -43.881702
+      "lon": -43.881702,
+      "kind": "praca"
     },
     {
       "osm": "way/694777576",
@@ -96,7 +106,8 @@
       "name": "Parque Cândido Canela",
       "detail": "Parque municipal · Canelas",
       "lat": -16.745205,
-      "lon": -43.869579
+      "lon": -43.869579,
+      "kind": "parque"
     },
     {
       "osm": "node/4878263226",
@@ -104,7 +115,8 @@
       "name": "Drogarias Minas Brasil",
       "detail": "Farmácia · Av. Donato Quintino",
       "lat": -16.740227,
-      "lon": -43.870834
+      "lon": -43.870834,
+      "kind": "farmacia"
     },
     {
       "osm": "way/158106147",
@@ -112,7 +124,8 @@
       "name": "Montes Claros Shopping",
       "detail": "Lojas, cinema e alimentação · Av. Donato Quintino, 90",
       "lat": -16.74219,
-      "lon": -43.87036
+      "lon": -43.87036,
+      "kind": "shopping"
     },
     {
       "osm": "way/160635754",
@@ -121,7 +134,8 @@
       "detail": "Praça Presidente Tancredo Neves",
       "label": "Rodoviária",
       "lat": -16.742783,
-      "lon": -43.868305
+      "lon": -43.868305,
+      "kind": "onibus"
     },
     {
       "osm": "node/14022965562",
@@ -129,7 +143,8 @@
       "name": "UPA Chiquinho Guimarães",
       "detail": "Av. Nossa Senhora de Fátima, 2255",
       "lat": -16.75846,
-      "lon": -43.87544
+      "lon": -43.87544,
+      "kind": "hospital"
     },
     {
       "osm": "way/1075941661",
@@ -138,7 +153,8 @@
       "detail": "Unimontes · Av. Cula Mangabeira, 562",
       "label": "Hospital Universitário",
       "lat": -16.733609,
-      "lon": -43.872781
+      "lon": -43.872781,
+      "kind": "hospital"
     },
     {
       "osm": "way/155934408",
@@ -146,7 +162,8 @@
       "name": "IBI Shopping",
       "detail": "Av. José Corrêa Machado, 1079",
       "lat": -16.726068,
-      "lon": -43.881364
+      "lon": -43.881364,
+      "kind": "shopping"
     },
     {
       "osm": "node/1682708634",
@@ -155,7 +172,8 @@
       "detail": "Hospital · Praça Honorato Alves, 22",
       "label": "Santa Casa",
       "lat": -16.725359,
-      "lon": -43.870256
+      "lon": -43.870256,
+      "kind": "hospital"
     },
     {
       "osm": "way/155933824",
@@ -163,7 +181,8 @@
       "name": "UNIFIPMoc",
       "detail": "Centro universitário · Ibituruna",
       "lat": -16.722157,
-      "lon": -43.881039
+      "lon": -43.881039,
+      "kind": "universidade"
     },
     {
       "osm": "way/155933517",
@@ -171,7 +190,8 @@
       "name": "Unimontes",
       "detail": "Campus Professor Darcy Ribeiro · Vila Mauricéia",
       "lat": -16.720173,
-      "lon": -43.878533
+      "lon": -43.878533,
+      "kind": "universidade"
     },
     {
       "osm": "way/440532045",
@@ -179,7 +199,502 @@
       "name": "Praça Doutor Carlos",
       "detail": "Centro comercial de Montes Claros",
       "lat": -16.723001,
-      "lon": -43.865526
+      "lon": -43.865526,
+      "kind": "praca"
+    },
+    {
+      "id": "adventista",
+      "source": "https://montesclaros.educacaoadventista.org.br/",
+      "group": "ensino",
+      "kind": "escola",
+      "name": "Colégio Adventista de Montes Claros",
+      "detail": "Rua Francisco Coutinho, 982 · Augusta Mota",
+      "label": "Colégio Adventista",
+      "lat": -16.74721,
+      "lon": -43.88466
+    },
+    {
+      "id": "raia-mestra",
+      "source": "https://www.superplano.com.br/outros-estabelecimentos/raia-drogasil-mestra-fininha-8290121",
+      "group": "saude",
+      "kind": "farmacia",
+      "name": "Raia Drogasil · Mestra Fininha",
+      "detail": "Farmácia · Av. Mestra Fininha, 3500",
+      "label": "Raia Drogasil",
+      "lat": -16.747313,
+      "lon": -43.884495
+    },
+    {
+      "id": "fast-fit",
+      "source": "https://totalpass.com/br/academias/fast-fit-24aec09f-b64c-418b-af6b-4aa1dca6371c/",
+      "group": "esporte",
+      "kind": "academia",
+      "name": "Fast Fit",
+      "detail": "Academia · Av. Mestra Fininha, 3170",
+      "lat": -16.744583,
+      "lon": -43.884048
+    },
+    {
+      "id": "fulltime-major",
+      "source": "https://totalpass.com/br/academias/fulltime-academia-major-prates/",
+      "group": "esporte",
+      "kind": "academia",
+      "name": "Fulltime Academia · Major Prates",
+      "detail": "Av. Francisco Gaetani, 742",
+      "label": "Fulltime Academia",
+      "lat": -16.748716,
+      "lon": -43.877431
+    },
+    {
+      "id": "minas-major",
+      "source": "https://www.superplano.com.br/outros-estabelecimentos/drogaria-minas-brasil-filial-major-prates-8106789",
+      "group": "saude",
+      "kind": "farmacia",
+      "name": "Drogaria Minas Brasil · Major Prates",
+      "detail": "Farmácia · Av. Francisco Gaetani, 1099",
+      "label": "Minas Brasil · Major",
+      "lat": -16.752144,
+      "lon": -43.879579
+    },
+    {
+      "osm": "way/557389678",
+      "group": "lazer",
+      "kind": "praca",
+      "name": "Praça Professora Lucíola Dias Moreira",
+      "detail": "Av. Mestra Fininha com Av. Castelar Prates",
+      "label": "Praça Lucíola Dias",
+      "lat": -16.747784,
+      "lon": -43.884254
+    },
+    {
+      "osm": "way/481075920",
+      "group": "esporte",
+      "kind": "bola",
+      "name": "Clube da Bola",
+      "detail": "Campo de futebol · Região da Mestra Fininha",
+      "lat": -16.749894,
+      "lon": -43.883391
+    },
+    {
+      "osm": "node/1699945677",
+      "group": "servicos",
+      "kind": "carro",
+      "name": "Honda Pirâmide",
+      "detail": "Concessionária · Av. Mestra Fininha, 3300",
+      "lat": -16.745646,
+      "lon": -43.884118
+    },
+    {
+      "osm": "node/10563226969",
+      "group": "comida",
+      "kind": "bar",
+      "name": "Toco Botequim",
+      "detail": "Bar · Av. Mestra Fininha, 3185",
+      "lat": -16.745028,
+      "lon": -43.883785
+    },
+    {
+      "osm": "way/557389396",
+      "group": "lazer",
+      "kind": "praca",
+      "name": "Praça Adail Sarmento",
+      "detail": "Área verde · Região da Mestra Fininha",
+      "lat": -16.744415,
+      "lon": -43.883491
+    },
+    {
+      "osm": "way/656223437",
+      "group": "comida",
+      "kind": "restaurante",
+      "name": "Restaurante do Parque Municipal",
+      "detail": "Parque Milton Prates",
+      "label": "Restaurante do Parque",
+      "lat": -16.752963,
+      "lon": -43.884876
+    },
+    {
+      "osm": "node/4742249024",
+      "group": "comida",
+      "kind": "bar",
+      "name": "Nilvas Bar",
+      "detail": "Rua Sebastião Duarte, 470 · Morada do Sol",
+      "lat": -16.742799,
+      "lon": -43.885646
+    },
+    {
+      "osm": "way/556886605",
+      "group": "lazer",
+      "kind": "praca",
+      "name": "Praça Maria Marta",
+      "detail": "Área verde · Região da Mestra Fininha",
+      "lat": -16.742131,
+      "lon": -43.883294
+    },
+    {
+      "osm": "way/155603885",
+      "group": "lazer",
+      "kind": "lago",
+      "name": "Lagoa do Parque Municipal",
+      "detail": "Pista de caminhada · Parque Milton Prates",
+      "label": "Lagoa do parque",
+      "lat": -16.754289,
+      "lon": -43.884651
+    },
+    {
+      "osm": "node/4713992490",
+      "group": "compras",
+      "kind": "loja",
+      "name": "Comercial Marcelão",
+      "detail": "Ferragens · Av. Francisco Gaetani, 1389",
+      "lat": -16.753578,
+      "lon": -43.880563
+    },
+    {
+      "osm": "way/845500876",
+      "group": "lazer",
+      "kind": "infantil",
+      "name": "Playground do Parque Municipal",
+      "detail": "Brinquedos infantis · Parque Milton Prates",
+      "label": "Playground",
+      "lat": -16.754972,
+      "lon": -43.885653
+    },
+    {
+      "osm": "node/14031159061",
+      "group": "saude",
+      "kind": "clinica",
+      "name": "Saúde da Família Diamante",
+      "detail": "Unidade de saúde · Rua Olímpio Guedes, 766",
+      "label": "UBS Diamante",
+      "lat": -16.740897,
+      "lon": -43.885917
+    },
+    {
+      "osm": "node/1682746961",
+      "group": "cidade",
+      "kind": "igreja",
+      "name": "Igreja Santa Clara",
+      "detail": "Rua Sebastião Duarte, 310 · Morada do Sol",
+      "lat": -16.74031,
+      "lon": -43.884049
+    },
+    {
+      "osm": "way/930673887",
+      "group": "esporte",
+      "kind": "bola",
+      "name": "Campo Dandão",
+      "detail": "Futebol society · Região do parque",
+      "lat": -16.756417,
+      "lon": -43.885601
+    },
+    {
+      "osm": "way/488109461",
+      "group": "lazer",
+      "kind": "praca",
+      "name": "Praça Orpheu Froes",
+      "detail": "Área verde · Morada do Parque",
+      "lat": -16.756401,
+      "lon": -43.88579
+    },
+    {
+      "osm": "way/915136726",
+      "group": "esporte",
+      "kind": "quadra",
+      "name": "Quadra de areia",
+      "detail": "Vôlei · Parque Milton Prates",
+      "lat": -16.756776,
+      "lon": -43.883914
+    },
+    {
+      "osm": "way/915136725",
+      "group": "esporte",
+      "kind": "quadra",
+      "name": "Quadra poliesportiva",
+      "detail": "Parque Milton Prates",
+      "lat": -16.756984,
+      "lon": -43.883567
+    },
+    {
+      "osm": "node/6845440289",
+      "group": "cidade",
+      "kind": "igreja",
+      "name": "Paróquia São Pedro Apóstolo",
+      "detail": "Igreja · Morada do Parque",
+      "label": "São Pedro Apóstolo",
+      "lat": -16.756861,
+      "lon": -43.886374
+    },
+    {
+      "osm": "relation/17026615",
+      "group": "lazer",
+      "kind": "parque",
+      "name": "Parque Municipal Guimarães Rosa",
+      "detail": "Área verde e ecopista",
+      "label": "Pq. Guimarães Rosa",
+      "lat": -16.756191,
+      "lon": -43.889187
+    },
+    {
+      "osm": "way/496671221",
+      "group": "compras",
+      "kind": "mercado",
+      "name": "Mart Minas · Major Prates",
+      "detail": "Atacarejo · Av. Francisco Caetani, 2029",
+      "label": "Mart Minas",
+      "lat": -16.759054,
+      "lon": -43.882898
+    },
+    {
+      "osm": "way/1453890572",
+      "group": "cidade",
+      "kind": "igreja",
+      "name": "Igreja São Norberto",
+      "detail": "Rua Girassol, 438 · Sagrada Família",
+      "lat": -16.73931,
+      "lon": -43.876702
+    },
+    {
+      "osm": "node/2681189668",
+      "group": "comida",
+      "kind": "pizza",
+      "name": "Degrau’s Pizzaria e Chopperia",
+      "detail": "Rua Raul Corrêa, 544 · Funcionários",
+      "label": "Degrau’s",
+      "lat": -16.737591,
+      "lon": -43.877643
+    },
+    {
+      "osm": "node/14031260283",
+      "group": "saude",
+      "kind": "clinica",
+      "name": "Saúde da Família São Geraldo II",
+      "detail": "Rua Manoel Sarmento de Oliveira, 92",
+      "label": "UBS São Geraldo II",
+      "lat": -16.7513,
+      "lon": -43.872028
+    },
+    {
+      "osm": "node/14031089096",
+      "group": "saude",
+      "kind": "clinica",
+      "name": "Saúde da Família Safira",
+      "detail": "Rua Anhanguera, 621",
+      "label": "UBS Safira",
+      "lat": -16.736901,
+      "lon": -43.877965
+    },
+    {
+      "osm": "node/14031181791",
+      "group": "saude",
+      "kind": "clinica",
+      "name": "Saúde da Família Morada do Parque",
+      "detail": "Av. João Câmara, 111",
+      "label": "UBS Morada do Parque",
+      "lat": -16.761154,
+      "lon": -43.885098
+    },
+    {
+      "osm": "node/11282475975",
+      "group": "ensino",
+      "kind": "escola",
+      "name": "Colégio Ícone",
+      "detail": "Montes Claros Shopping · Cidade Nova",
+      "lat": -16.742608,
+      "lon": -43.871395
+    },
+    {
+      "osm": "node/11282475976",
+      "group": "ensino",
+      "kind": "escola",
+      "name": "Instituto Qualificar",
+      "detail": "Cursos técnicos · Montes Claros Shopping",
+      "lat": -16.742452,
+      "lon": -43.871394
+    },
+    {
+      "osm": "node/11131394433",
+      "group": "comida",
+      "kind": "cafe",
+      "name": "Jac’s Café",
+      "detail": "Cafeteria · Montes Claros Shopping",
+      "lat": -16.741625,
+      "lon": -43.871242
+    },
+    {
+      "osm": "node/11289897246",
+      "group": "esporte",
+      "kind": "academia",
+      "name": "Smart Fit",
+      "detail": "Academia · Montes Claros Shopping",
+      "lat": -16.742383,
+      "lon": -43.870574
+    },
+    {
+      "osm": "node/14197660698",
+      "group": "comida",
+      "kind": "restaurante",
+      "name": "Outback Steakhouse",
+      "detail": "Montes Claros Shopping · Av. Donato Quintino, 90",
+      "label": "Outback",
+      "lat": -16.741312,
+      "lon": -43.870845
+    },
+    {
+      "osm": "node/11128984325",
+      "group": "comida",
+      "kind": "sorvete",
+      "name": "Chiquinho Sorvetes",
+      "detail": "Montes Claros Shopping · Cidade Nova",
+      "lat": -16.741519,
+      "lon": -43.870686
+    },
+    {
+      "osm": "node/1682699055",
+      "group": "servicos",
+      "kind": "banco",
+      "name": "Bradesco",
+      "detail": "Banco · Montes Claros Shopping",
+      "lat": -16.741434,
+      "lon": -43.870705
+    },
+    {
+      "osm": "node/5544020019",
+      "group": "servicos",
+      "kind": "banco",
+      "name": "Banco do Brasil",
+      "detail": "Banco · Região do Montes Claros Shopping",
+      "lat": -16.739884,
+      "lon": -43.871593
+    },
+    {
+      "osm": "node/11289857617",
+      "group": "lazer",
+      "kind": "cinema",
+      "name": "Cinemais",
+      "detail": "Cinema · Montes Claros Shopping",
+      "lat": -16.742699,
+      "lon": -43.870028
+    },
+    {
+      "osm": "node/1682698546",
+      "group": "servicos",
+      "kind": "banco",
+      "name": "Caixa Econômica Federal",
+      "detail": "Banco · Montes Claros Shopping",
+      "label": "Caixa Econômica",
+      "lat": -16.741538,
+      "lon": -43.870113
+    },
+    {
+      "osm": "way/233810023",
+      "group": "servicos",
+      "kind": "hotel",
+      "name": "ibis Montes Claros Shopping",
+      "detail": "Hotel · Av. Donato Quintino, 130",
+      "label": "Hotel ibis",
+      "lat": -16.740446,
+      "lon": -43.87031
+    },
+    {
+      "osm": "way/1452637209",
+      "group": "esporte",
+      "kind": "tenis",
+      "name": "Tênis Casapark",
+      "detail": "Centro esportivo · Tênis",
+      "lat": -16.745552,
+      "lon": -43.900211
+    },
+    {
+      "osm": "node/5544009268",
+      "group": "comida",
+      "kind": "padaria",
+      "name": "Center Pão",
+      "detail": "Padaria · Região do Montes Claros Shopping",
+      "lat": -16.740044,
+      "lon": -43.870058
+    },
+    {
+      "osm": "node/5544009269",
+      "group": "servicos",
+      "kind": "posto",
+      "name": "Posto Opção",
+      "detail": "Combustível · Av. Donato Quintino",
+      "lat": -16.740234,
+      "lon": -43.869603
+    },
+    {
+      "osm": "way/1239733554",
+      "group": "lazer",
+      "kind": "parque",
+      "name": "Parque da Paz",
+      "detail": "Rua Walter Linhares Frota Machado, 664",
+      "lat": -16.732756,
+      "lon": -43.890316
+    },
+    {
+      "osm": "way/487712569",
+      "group": "lazer",
+      "kind": "parque",
+      "name": "Parque Sagarana",
+      "detail": "Av. José Corrêa Machado, 1500",
+      "lat": -16.729487,
+      "lon": -43.883418
+    },
+    {
+      "osm": "node/1682688671",
+      "group": "ensino",
+      "kind": "escola",
+      "name": "Escola Estadual Professor Plínio Ribeiro",
+      "detail": "Escola Normal · Rede estadual",
+      "label": "Escola Normal",
+      "lat": -16.730887,
+      "lon": -43.874902
+    },
+    {
+      "osm": "node/14031068685",
+      "group": "saude",
+      "kind": "hospital",
+      "name": "Hospital Pró-Vida",
+      "detail": "Av. Nossa Senhora de Fátima, 719",
+      "lat": -16.753372,
+      "lon": -43.863382
+    },
+    {
+      "osm": "way/1541289757",
+      "group": "saude",
+      "kind": "hospital",
+      "name": "Hospital Prontosocor",
+      "detail": "Av. Mestra Fininha, 920",
+      "lat": -16.728091,
+      "lon": -43.873277
+    },
+    {
+      "osm": "way/1447524625",
+      "group": "esporte",
+      "kind": "natacao",
+      "name": "Nado Livre",
+      "detail": "Natação · Rua João F. Pimenta, 20",
+      "lat": -16.728331,
+      "lon": -43.872543
+    },
+    {
+      "osm": "way/939890791",
+      "group": "ensino",
+      "kind": "escola",
+      "name": "Senac Montes Claros",
+      "detail": "Educação profissional",
+      "label": "Senac",
+      "lat": -16.728085,
+      "lon": -43.871695
+    },
+    {
+      "osm": "way/751202924",
+      "group": "lazer",
+      "kind": "teatro",
+      "name": "Teatro da Unimontes",
+      "detail": "Campus Professor Darcy Ribeiro · Av. Rui Braga",
+      "lat": -16.720737,
+      "lon": -43.877508
     }
   ]
 }

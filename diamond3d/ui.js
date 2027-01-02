@@ -1,4 +1,6 @@
 const shapes={
+ video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',
+ panel:'M3 4h18v16H3zM15 4v16M8 9l3 3-3 3',
  back:'M19 12H4m7-7-7 7 7 7',close:'m6 6 12 12M6 18 18 6',down:'m5 9 7 7 7-7',up:'m5 15 7-7 7 7',
  prev:'m15 5-7 7 7 7',next:'m9 5 7 7-7 7',more:'M4 12h16m-7-7 7 7-7 7',
  night:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10ZM18 3v5m-2.5-2.5h5',
@@ -39,7 +41,8 @@ export function shell(){
   return `<div class="d-head">
     <div class="d-brand"><img src="wordmark.png" alt="Diamond">${btn('guide','Apresentar','play','v-open')}</div>
     <nav aria-label="Explorar o edifício">${btn('section','<span>Abrir prédio</span>','layers','d-section-entry','aria-expanded="false" aria-controls="d-commercial-panel"')}${[['night','Noite','night'],['sun','Sol','sun'],['leisure','Lazer','leisure'],['city','Entorno','city'],['free','Livres','free'],['tour','Tour','tour']].map(([id,label,s])=>btn(id,label,s)).join('')}</nav>
-    ${btn('exit','Voltar à lista','back','d-exit')}
+    ${btn('record','<span>Gravar</span>','video','d-record','disabled aria-label="Gravar vídeo da maquete" title="Gravar vídeo da maquete sem áudio"')}
+    ${btn('exit','<span>Voltar à lista</span>','back','d-exit','aria-label="Voltar à lista"')}
   </div>
   <div class="d-layout">
     <section class="d-stage" aria-label="Perspectiva do edifício">
@@ -58,8 +61,9 @@ export function shell(){
       <div class="d-hint"></div>
       <div class="d-hover-label" hidden></div>
       <div class="d-legend"></div>
+      ${btn('panel','','panel','d-panel-toggle','aria-controls="d-sidebar" aria-expanded="true" aria-label="Recolher painel lateral" title="Recolher painel lateral"')}
     </section>
-    <aside aria-label="Informações da maquete">
+    <aside id="d-sidebar" aria-label="Informações da maquete">
       <div class="d-handle"></div><div class="d-content" id="d-commercial-panel"></div><div class="d-footer"></div>
     </aside>
   </div>

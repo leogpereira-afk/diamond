@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {distance,measure,directions,catalogue,filterPlaces} from '../diamond3d/nearby.js'
+import {distance,measure,directions,catalogue,filterPlaces,placeIcon} from '../diamond3d/nearby.js'
 const file=name=>JSON.parse(readFileSync(new URL('../diamond3d/'+name+'.json',import.meta.url)))
 const source=file('locais'),rows=catalogue(source)
 test('distâncias geodésicas aproximadas e arredondamento em português',()=>{
   assert.ok(Math.abs(distance([0,0],{lat:0,lon:1})-111195)<1)
   assert.equal(distance([-16,-43],{lat:-16,lon:-43}),0)
+  assert.equal(measure(20),'Até 50 m')
   assert.equal(measure(475),'500 m')
   assert.equal(measure(985),'1,0 km')
   assert.equal(measure(1720),'1,7 km')
@@ -18,9 +19,14 @@ test('mapa, origem e destinos correspondentes em ordem de distância',()=>{
   assert.match(map.attribution,/OpenStreetMap/)
   assert.equal(Object.keys(map.layers).length,6)
   for(const layer of Object.values(map.layers))assert.match(layer,/^M[- 0-9MZ]+$/)
-  assert.equal(rows.length,21)
-  assert.equal(new Set(rows.map(p=>p.osm)).size,rows.length)
+  assert.ok(rows.length>=73)
+  assert.ok(rows.filter(p=>p.m<=1000).length>=29)
+  assert.equal(new Set(rows.map(p=>p.id)).size,rows.length)
+  assert.equal(new Set(rows.map(p=>p.name)).size,rows.length)
   rows.forEach((p,i)=>{
+    assert.ok(p.id&&p.detail&&p.name)
+    if(p.osm)assert.match(p.osm,/^(node|way|relation)\/\d+$/)
+    else assert.equal(new URL(p.source).protocol,'https:')
     assert.ok(p.m>0&&p.m<3500&&(!i||p.m>=rows[i-1].m))
     assert.ok(Math.abs(Math.hypot(p.x,p.y)-p.m)<3)
     const link=new URL(directions(source.origin,p))
@@ -30,9 +36,27 @@ test('mapa, origem e destinos correspondentes em ordem de distância',()=>{
   })
 })
 test('busca por serviço, rua e nome, inclusive sem acento e por categoria',()=>{
-  assert.equal(filterPlaces(rows,'all','FARMACIA')[0].name,'Drogarias Minas Brasil')
+  assert.equal(filterPlaces(rows,'all','FARMACIA')[0].id,'raia-mestra')
+  assert.equal(filterPlaces(rows,'saude','farmacia donato')[0].name,'Drogarias Minas Brasil')
   assert.equal(filterPlaces(rows,'saude','universitario hospital').length,1)
   assert.equal(filterPlaces(rows,'all','olimpio prates').length,1)
   assert.equal(filterPlaces(rows,'ensino','farmácia').length,0)
   assert.equal(filterPlaces(rows,'all','').length,rows.length)
+  assert.equal(filterPlaces(rows,'ensino','colegio augusta')[0].id,'adventista')
+  assert.equal(filterPlaces(rows,'comida',"Jac's cafe")[0].name,'Jac’s Café')
+  assert.equal(filterPlaces(rows,'esporte','academia')[0].name,'Fast Fit')
+  assert.equal(filterPlaces(rows,'servicos','banco caixa')[0].name,'Caixa Econômica Federal')
+  assert.equal(filterPlaces(rows,'all','shopping')[0].name,'Montes Claros Shopping')
+  assert.equal(filterPlaces(rows,'cidade','posto').length,0)
+  assert.equal(filterPlaces(rows,'lazer','pet')[0].name,'ParCão')
+  assert.equal(filterPlaces(rows,'all','posto gasolina')[0].name,'Posto Opção')
+})
+test('ícones locais específicos para cada tipo e oito categorias com destinos',()=>{
+  const kinds=new Set(rows.map(p=>p.kind))
+  const icons=[...kinds].map(placeIcon)
+  assert.equal(new Set(icons).size,kinds.size)
+  for(const svg of icons)assert.match(svg,/<path d="[Mm][^"]+"/)
+  for(const group of ['compras','lazer','ensino','esporte','cidade','comida','saude','servicos']){
+    assert.ok(filterPlaces(rows,group,'').length>0)
+  }
 })
